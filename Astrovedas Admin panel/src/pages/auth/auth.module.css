@@ -1,0 +1,140 @@
+.title {
+  font-size: 22px;
+  font-weight: var(--fw-extrabold);
+  color: var(--color-text);
+}
+
+.center {
+  text-align: center;
+}
+
+.body {
+  font-size: 12.5px;
+  font-weight: var(--fw-medium);
+  color: var(--color-text-secondary);
+  line-height: 1.45;
+}
+
+.body strong {
+  color: var(--color-text);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.forgot {
+  align-self: flex-end;
+  margin-top: -4px;
+}
+
+.consent {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 9.5px;
+  font-weight: var(--fw-medium);
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.consent a {
+  color: var(--color-primary);
+  font-weight: var(--fw-bold);
+  text-decoration: underline;
+}
+
+.back {
+  width: fit-content;
+}
+
+.boxes {
+  display: flex;
+  gap: 10px;
+}
+
+.box {
+  width: 50px;
+  height: 50px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  text-align: center;
+  font-size: 18px;
+  font-weight: var(--fw-bold);
+  color: var(--color-text);
+  outline: 0;
+  min-width: 0;
+}
+
+.box:focus {
+  border-color: var(--color-primary);
+}
+
+.boxError {
+  border-color: var(--color-danger);
+}
+
+.resend {
+  font-size: 11.5px;
+  font-weight: var(--fw-medium);
+  color: var(--color-text-muted);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.resend strong,
+.resend button {
+  color: var(--color-text-secondary);
+  font-weight: var(--fw-bold);
+}
+
+.resend button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--color-primary);
+}
+
+.fine {
+  font-size: 11.5px;
+  font-weight: var(--fw-medium);
+  color: var(--color-text-muted);
+}
+
+.formError {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  font-size: 12.5px;
+  font-weight: var(--fw-semibold);
+}
+
+.successIcon {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--color-success-soft);
+  color: var(--color-success);
+  display: grid;
+  place-content: center;
+  font-size: 30px;
+  font-weight: var(--fw-extrabold);
+  margin: 0 auto;
+}
+
+@media (max-width: 420px) {
+  .boxes {
+    gap: 6px;
+  }
+  .box {
+    width: 42px;
+    height: 46px;
+  }
+}

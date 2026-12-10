@@ -1,0 +1,68 @@
+/*
+ * AstroVedas Admin design tokens — extracted from the Figma file
+ * "Astrovedas final designs" → page "ADMIN DASHBOARD".
+ */
+:root {
+  /* Brand */
+  --color-primary: #f95603;
+  --color-primary-soft: #fdebd3;
+
+  /* Surfaces */
+  --color-bg: #fff7ed;
+  --color-surface: #ffffff;
+  --color-surface-muted: #fff7ed;
+  --color-border: #f3e2cc;
+  --color-track: #f3e2cc;
+  --color-bar-soft: #f6c9a6;
+
+  /* Sidebar */
+  --color-sidebar: #2b1a0a;
+  --color-sidebar-account: #3b2916;
+  --color-sidebar-text: #eadbc8;
+  --color-sidebar-muted: #c9b29a;
+  --color-sidebar-group: #a98f74;
+
+  /* Text */
+  --color-text: #2b1a0a;
+  --color-text-secondary: #6b5744;
+  --color-text-muted: #9a8673;
+
+  /* Status */
+  --color-success: #1b6e45;
+  --color-success-soft: #e6f5ec;
+  --color-warning: #8f5206;
+  --color-warning-soft: #fdefd6;
+  --color-danger: #b3261e;
+  --color-danger-soft: #fdecea;
+  --color-info: #1d4f91;
+  --color-info-soft: #e8f0fb;
+  --color-whatsapp: #1fa855;
+
+  /* Typography */
+  --font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --fw-extrabold: 800;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+  --radius-card: 16px;
+  --radius-pill: 99px;
+
+  /* Layout */
+  --sidebar-width: 260px;
+  --content-padding-x: 32px;
+  --content-padding-y: 24px;
+  --gap-section: 20px;
+  --gap-grid: 16px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-hover: 0 10px 28px rgba(43, 26, 10, 0.08), 0 2px 6px rgba(43, 26, 10, 0.04);
+  --shadow-hover-strong: 0 14px 34px rgba(43, 26, 10, 0.12), 0 3px 8px rgba(43, 26, 10, 0.05);
+  --shadow-modal: 0 24px 64px rgba(43, 26, 10, 0.22);
+  --overlay: rgba(43, 26, 10, 0.35);
+}

@@ -1,0 +1,175 @@
+.flagged td {
+  background: var(--color-danger-soft);
+}
+
+.hoursBar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 120px;
+}
+
+.track {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-soft);
+  overflow: hidden;
+  position: relative;
+}
+
+.track span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-success);
+}
+
+.track .below {
+  background: var(--color-danger);
+}
+
+/* Working-hours chart (A07) */
+.chart {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  height: 184px;
+}
+
+.yAxis {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: var(--fw-medium);
+  color: var(--color-text-muted);
+  padding-bottom: 20px;
+}
+
+.plot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-around;
+  gap: 8px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.target {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1.5px dashed var(--color-danger);
+  pointer-events: none;
+}
+
+.targetLabel {
+  position: absolute;
+  right: 0;
+  top: -18px;
+  font-size: 10.5px;
+  font-weight: var(--fw-bold);
+  color: var(--color-danger);
+}
+
+.col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 100%;
+  flex: 1 1 0;
+  max-width: 64px;
+}
+
+.colValue {
+  font-size: 11px;
+  font-weight: var(--fw-bold);
+  color: var(--color-text-secondary);
+}
+
+.colBar {
+  width: 100%;
+  max-width: 44px;
+  border-radius: 6px 6px 0 0;
+  background: var(--color-bar-soft);
+}
+
+.colBelow {
+  background: var(--color-danger-soft);
+  outline: 1px solid var(--color-danger);
+  outline-offset: -1px;
+}
+
+.colToday {
+  background: var(--color-primary);
+}
+
+.colLabel {
+  position: absolute;
+  bottom: -20px;
+  font-size: 11px;
+  font-weight: var(--fw-semibold);
+  color: var(--color-text-muted);
+}
+
+/* Custom skill popover (A06a) */
+.popoverAnchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  z-index: 20;
+  width: 320px;
+  max-width: calc(100vw - 48px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(43, 26, 10, 0.16);
+}
+
+.popover::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: 24px;
+  width: 14px;
+  height: 14px;
+  background: var(--color-surface);
+  border-left: 1px solid var(--color-border);
+  border-top: 1px solid var(--color-border);
+  transform: rotate(45deg);
+}
+
+.popoverHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: var(--fw-bold);
+}
+
+.popoverClose {
+  border: 0;
+  background: none;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.previewHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}

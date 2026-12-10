@@ -1,0 +1,112 @@
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: var(--fw-bold);
+  line-height: normal;
+  white-space: nowrap;
+  transition:
+    transform 0.18s var(--ease-out),
+    box-shadow 0.18s var(--ease-out),
+    filter 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.btn:hover:not(:disabled) {
+  filter: brightness(0.97);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(43, 26, 10, 0.1);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+  box-shadow: none;
+  transition-duration: 0.06s;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.block {
+  width: 100%;
+}
+
+.sm {
+  padding: 6px 12px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+
+.md {
+  padding: 9px 16px;
+  font-size: 12.5px;
+}
+
+.primary {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.secondary {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+.dark {
+  background: var(--color-text);
+  color: #fff;
+}
+
+.danger {
+  background: var(--color-danger);
+  color: #fff;
+}
+
+.dangerSoft {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.successSoft {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.primarySoft {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.whatsapp {
+  background: var(--color-whatsapp);
+  color: #fff;
+}
+
+.spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.primary:hover:not(:disabled) {
+  box-shadow: 0 8px 20px rgba(250, 86, 6, 0.28);
+}

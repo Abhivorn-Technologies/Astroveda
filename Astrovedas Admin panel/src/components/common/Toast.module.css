@@ -1,0 +1,73 @@
+.region {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: min(380px, calc(100vw - 32px));
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--color-text);
+  color: #fff;
+  font-size: 13px;
+  font-weight: var(--fw-semibold);
+  line-height: 1.4;
+  box-shadow: 0 12px 32px rgba(43, 26, 10, 0.25);
+  animation: slide 0.2s ease;
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-content: center;
+  font-size: 11px;
+  font-weight: var(--fw-extrabold);
+  flex-shrink: 0;
+}
+
+.success .icon {
+  background: var(--color-success);
+}
+
+.error .icon {
+  background: var(--color-danger);
+}
+
+.info .icon {
+  background: var(--color-primary);
+}
+
+.dismiss {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--color-sidebar-muted);
+  font-size: 12px;
+  padding: 0 0 0 6px;
+}
+
+@keyframes slide {
+  from {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .region {
+    right: 16px;
+    left: 16px;
+    bottom: 16px;
+    max-width: none;
+  }
+}

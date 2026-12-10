@@ -1,0 +1,322 @@
+@import './tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  font-family: var(--font-family);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+p,
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Text inputs show focus through their field box (orange border + soft ring),
+   so the browser outline would draw a second orange border inside it. */
+input:not([type='checkbox']):not([type='radio']):not([type='range']):focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--color-surface) inset;
+  -webkit-text-fill-color: var(--color-text);
+  transition: background-color 9999s ease-out 0s;
+}
+
+/* ---------- Layout helpers ---------- */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-section);
+  min-width: 0;
+}
+
+.stack-16 {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.stack-14 {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.stack-12 {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.stack-8 {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.row-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.grid-kpi {
+  display: grid;
+  grid-template-columns: repeat(var(--kpi-cols, 4), minmax(0, 1fr));
+  gap: var(--gap-grid);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--aside, clamp(300px, 28vw, 400px));
+  gap: var(--gap-grid);
+  align-items: stretch;
+}
+
+.split-reverse {
+  display: grid;
+  grid-template-columns: var(--aside, clamp(280px, 26vw, 360px)) minmax(0, 1fr);
+  gap: var(--gap-grid);
+  align-items: stretch;
+}
+
+.split-even {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-grid);
+  align-items: stretch;
+}
+
+/* Two-column layouts end on the same line: the last card in each column grows to fill it. */
+:is(.split, .split-reverse, .split-even) > .stack > [data-card]:last-child {
+  flex-grow: 1;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  gap: 16px;
+}
+
+/* ---------- Text helpers ---------- */
+.t-strong {
+  font-weight: var(--fw-bold);
+  font-size: 13px;
+  color: var(--color-text);
+}
+
+.t-extra {
+  font-weight: var(--fw-extrabold);
+  font-size: 13px;
+  color: var(--color-text);
+}
+
+.t-body {
+  font-weight: var(--fw-medium);
+  font-size: 13px;
+  color: var(--color-text);
+}
+
+.t-secondary {
+  font-weight: var(--fw-medium);
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+}
+
+.t-muted {
+  font-weight: var(--fw-medium);
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+}
+
+.t-small-muted {
+  font-weight: var(--fw-medium);
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.t-label {
+  font-weight: var(--fw-bold);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.t-section {
+  font-weight: var(--fw-extrabold);
+  font-size: 15px;
+  color: var(--color-text);
+}
+
+.t-link {
+  font-weight: var(--fw-bold);
+  font-size: 12.5px;
+  color: var(--color-primary);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.t-link:hover {
+  text-decoration: underline;
+}
+
+.c-primary {
+  color: var(--color-primary) !important;
+}
+.c-success {
+  color: var(--color-success) !important;
+}
+.c-warning {
+  color: var(--color-warning) !important;
+}
+.c-danger {
+  color: var(--color-danger) !important;
+}
+.c-muted {
+  color: var(--color-text-muted) !important;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.right {
+  text-align: right;
+  justify-content: flex-end;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1366px) {
+  :root {
+    --sidebar-width: 232px;
+    --content-padding-x: 24px;
+    --content-padding-y: 18px;
+    --gap-section: 16px;
+    --gap-grid: 14px;
+  }
+}
+
+@media (max-width: 1080px) {
+  .split,
+  .split-reverse {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1100px) {
+  .grid-kpi {
+    grid-template-columns: repeat(var(--kpi-cols-md, 3), minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --content-padding-x: 16px;
+    --content-padding-y: 16px;
+  }
+  .grid-kpi {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .split-even,
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 420px) {
+  .grid-kpi {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  *:hover,
+  *:active {
+    transform: none !important;
+  }
+}

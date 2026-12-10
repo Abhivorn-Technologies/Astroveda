@@ -1,0 +1,597 @@
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24px 24px 32px;
+  overflow: hidden;
+  background: radial-gradient(50% 35.71% at 50% 50%, #4a2a10 0%, #1e1207 100%);
+  font-family: var(--font-family);
+  user-select: none;
+}
+
+.starfield {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.star {
+  position: absolute;
+  border-radius: 50%;
+  background: #ffffff;
+  animation: twinkle 3.6s ease-in-out infinite;
+}
+
+.orbitArea {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 260px;
+}
+
+.orbitStage {
+  position: relative;
+  width: 200px;
+  height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.orbit {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.orbit1 {
+  width: 360px;
+  height: 360px;
+  border: 1px solid rgba(249, 86, 3, 0.18);
+  animation: spinCW 14s linear infinite;
+}
+
+.orbit2 {
+  width: 520px;
+  height: 520px;
+  border: 1px solid rgba(249, 86, 3, 0.12);
+  animation: spinCCW 20s linear infinite;
+}
+
+.orbit3 {
+  width: 700px;
+  height: 700px;
+  border: 1px solid rgba(249, 86, 3, 0.08);
+  animation: spinCW 28s linear infinite;
+}
+
+.orbit4 {
+  width: 920px;
+  height: 920px;
+  border: 1px solid rgba(249, 86, 3, 0.05);
+  animation: spinCCW 38s linear infinite;
+}
+
+.planetAnchor {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+
+/* Counter-rotate planets so their lighting and bands stay upright */
+.orbit1 .planetBody {
+  animation: counterCW 14s linear infinite;
+}
+
+.orbit2 .planetBody,
+.orbit2 .saturnWrap {
+  animation: counterCCW 20s linear infinite;
+}
+
+.orbit3 .planetBody {
+  animation: counterCW 28s linear infinite;
+}
+
+.orbit4 .planetBody {
+  animation: counterCCW 38s linear infinite;
+}
+
+.planetBody {
+  position: relative;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.planetShadow {
+  position: absolute;
+  inset: 0;
+  left: 30%;
+  top: 24%;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+}
+
+/* Orbit 1 planets */
+.anchorMercury {
+  left: 6.7%;
+  top: 75%;
+}
+
+.mercury {
+  width: 14px;
+  height: 14px;
+  background: linear-gradient(135deg, #d8d2ca 14.29%, #9c948a 85.71%);
+}
+
+.mercuryCrater {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  left: 4px;
+  top: 4px;
+  border-radius: 50%;
+  background: rgba(125, 117, 108, 0.6);
+}
+
+.anchorMars {
+  left: 90.96%;
+  top: 21.32%;
+}
+
+.mars {
+  width: 22px;
+  height: 22px;
+  background: linear-gradient(135deg, #f07a4a 14.29%, #b8381a 85.71%);
+}
+
+.marsCrater1 {
+  position: absolute;
+  width: 6px;
+  height: 5px;
+  left: 5px;
+  top: 6px;
+  border-radius: 50%;
+  background: rgba(142, 42, 18, 0.6);
+}
+
+.marsCrater2 {
+  position: absolute;
+  width: 4px;
+  height: 3px;
+  left: 12px;
+  top: 12px;
+  border-radius: 50%;
+  background: rgba(142, 42, 18, 0.5);
+}
+
+/* Orbit 2 planets */
+.anchorEarth {
+  left: 1.7%;
+  top: 62.94%;
+}
+
+.earth {
+  width: 30px;
+  height: 30px;
+  background: linear-gradient(135deg, #4c94e8 14.29%, #1f4e9c 85.71%);
+}
+
+.earthLand1 {
+  position: absolute;
+  width: 12px;
+  height: 9px;
+  left: 5px;
+  top: 6px;
+  border-radius: 50%;
+  background: #3fae6a;
+}
+
+.earthLand2 {
+  position: absolute;
+  width: 9px;
+  height: 12px;
+  left: 16px;
+  top: 14px;
+  border-radius: 50%;
+  background: #3fae6a;
+}
+
+.earthCap {
+  position: absolute;
+  width: 10px;
+  height: 3px;
+  left: 8px;
+  top: 2px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.anchorSaturn {
+  left: 80.91%;
+  top: 12.84%;
+}
+
+.saturn {
+  position: relative;
+  width: 96px;
+  height: 48px;
+  transform: rotate(16deg);
+}
+
+.saturnBody {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  left: 28px;
+  top: 4px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: linear-gradient(135deg, #f2cf8e 14.29%, #c98a3a 85.71%);
+  z-index: 2;
+}
+
+.saturnBand1 {
+  position: absolute;
+  width: 60px;
+  height: 4px;
+  left: -10px;
+  top: 10px;
+  background: rgba(185, 119, 47, 0.5);
+}
+
+.saturnBand2 {
+  position: absolute;
+  width: 60px;
+  height: 3px;
+  left: -10px;
+  top: 20px;
+  background: rgba(232, 184, 106, 0.7);
+}
+
+.saturnRingBack,
+.saturnRingFront {
+  position: absolute;
+  left: 2px;
+  top: 13px;
+  width: 92px;
+  height: 22px;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.saturnRingBack {
+  border: 3px solid rgba(243, 217, 166, 0.85);
+  z-index: 1;
+}
+
+.saturnRingFront {
+  border: 3px solid #f3d9a6;
+  clip-path: inset(50% 0 0 0);
+  z-index: 3;
+}
+
+/* Orbit 3 planets */
+.anchorJupiter {
+  left: 4.68%;
+  top: 28.87%;
+}
+
+.jupiter {
+  width: 56px;
+  height: 56px;
+  background: linear-gradient(135deg, #e7b88a 14.29%, #a8673a 85.71%);
+}
+
+.jupiterBand {
+  position: absolute;
+  width: 70px;
+  left: -6px;
+}
+
+.jupiterBand1 {
+  height: 6px;
+  top: 12px;
+  background: rgba(184, 117, 74, 0.7);
+}
+
+.jupiterBand2 {
+  height: 4px;
+  top: 22px;
+  background: rgba(243, 210, 176, 0.8);
+}
+
+.jupiterBand3 {
+  height: 7px;
+  top: 31px;
+  background: rgba(156, 91, 51, 0.6);
+}
+
+.jupiterBand4 {
+  height: 3px;
+  top: 42px;
+  background: rgba(243, 210, 176, 0.7);
+}
+
+.jupiterSpot {
+  position: absolute;
+  width: 12px;
+  height: 7px;
+  left: 30px;
+  top: 30px;
+  border-radius: 50%;
+  background: #c4502a;
+}
+
+.anchorMoon {
+  left: 98.3%;
+  top: 37.06%;
+}
+
+.moon {
+  width: 20px;
+  height: 20px;
+  background: linear-gradient(135deg, #f6eee2 14.29%, #c9bba6 85.71%);
+}
+
+.crater {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(181, 167, 146, 0.7);
+}
+
+.moonCrater1 {
+  width: 5px;
+  height: 5px;
+  left: 4px;
+  top: 5px;
+}
+
+.moonCrater2 {
+  width: 3px;
+  height: 3px;
+  left: 11px;
+  top: 11px;
+}
+
+/* Orbit 4 planets */
+.anchorNeptune {
+  left: 11.7%;
+  top: 17.86%;
+}
+
+.neptune {
+  width: 26px;
+  height: 26px;
+  background: linear-gradient(135deg, #7fb6f2 14.29%, #2f5fb8 85.71%);
+}
+
+.neptuneBand {
+  position: absolute;
+  width: 32px;
+  height: 3px;
+  left: -2px;
+  top: 10px;
+  background: rgba(169, 208, 250, 0.6);
+}
+
+.anchorVenus {
+  left: 75%;
+  top: 6.7%;
+}
+
+.venus {
+  width: 24px;
+  height: 24px;
+  background: linear-gradient(135deg, #fbe0a6 14.29%, #d79a4e 85.71%);
+}
+
+.venusBand {
+  position: absolute;
+  width: 30px;
+  height: 3px;
+  left: -2px;
+  top: 9px;
+  background: rgba(233, 183, 106, 0.6);
+}
+
+.glow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 300px;
+  height: 300px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(249, 86, 3, 0.35);
+  filter: blur(45px);
+  pointer-events: none;
+  animation: pulseGlow 3.2s ease-in-out infinite;
+}
+
+.avatar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 200px;
+  height: 200px;
+  background: #f95603;
+  box-shadow: 0px 0px 60px rgba(250, 87, 3, 0.45);
+  border-radius: 112.863px;
+}
+
+.logoMark {
+  width: 138.59px;
+  height: 138.59px;
+  object-fit: contain;
+  flex: none;
+}
+
+.bottomStack {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.title {
+  margin: 0;
+  font-weight: 800;
+  font-size: 28px;
+  line-height: 35px;
+  text-align: center;
+  color: #ffffff;
+}
+
+.progressGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.progressTrack {
+  position: relative;
+  width: 320px;
+  max-width: calc(100vw - 48px);
+  height: 6px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+}
+
+.progressFill {
+  position: relative;
+  height: 6px;
+  background: linear-gradient(90deg, #fdb27a 0%, #f95603 100%);
+  border-radius: 3px;
+  transition: width 260ms var(--ease-out);
+}
+
+.progressMoon {
+  position: absolute;
+  right: -9px;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(-50%);
+  filter: drop-shadow(0 0 8px rgba(250, 87, 3, 0.85));
+}
+
+.footer {
+  margin: 18px 0 0;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 15px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+@keyframes spinCW {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes spinCCW {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(-360deg);
+  }
+}
+
+@keyframes counterCW {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes counterCCW {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pulseGlow {
+  0%,
+  100% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(0.65);
+  }
+}
+
+@media (max-height: 760px) {
+  .avatar {
+    width: 160px;
+    height: 160px;
+  }
+
+  .logoMark {
+    width: 110px;
+    height: 110px;
+  }
+
+  .orbitStage {
+    width: 160px;
+    height: 160px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orbit1,
+  .orbit2,
+  .orbit3,
+  .orbit4,
+  .orbit1 .planetBody,
+  .orbit2 .planetBody,
+  .orbit2 .saturnWrap,
+  .orbit3 .planetBody,
+  .orbit4 .planetBody,
+  .glow,
+  .star {
+    animation: none;
+  }
+
+  .progressFill {
+    transition: none;
+  }
+}

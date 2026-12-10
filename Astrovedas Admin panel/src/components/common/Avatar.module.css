@@ -1,0 +1,14 @@
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: var(--fw-extrabold);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.square {
+  border-radius: 12px;
+}
