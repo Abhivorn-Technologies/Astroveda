@@ -14,6 +14,19 @@ import { VideoThumb } from './VideoThumb';
 
 type Filter = 'all' | 'Premium' | 'Free' | 'Draft';
 
+function parseLengthSeconds(length: string): number {
+  const parts = length.split(':').map(Number);
+  if (parts.length !== 2 || parts.some((n) => Number.isNaN(n))) return 0;
+  return parts[0] * 60 + parts[1];
+}
+
+function formatTotalDuration(totalSeconds: number): string {
+  if (totalSeconds <= 0) return '0 m';
+  const hours = Math.floor(totalSeconds / 3600);
+  const mins = Math.round((totalSeconds % 3600) / 60);
+  return hours > 0 ? `${hours} h ${mins} m` : `${mins} m`;
+}
+
 /** Figma: A17 Videos (User app videos tab) */
 export default function UserVideosPage() {
   const videos = useStore(db.videos).filter((v) => v.app === 'User');
@@ -21,6 +34,14 @@ export default function UserVideosPage() {
   const [topic, setTopic] = useState('all');
 
   const match = (f: Filter) => videos.filter((v) => f === 'all' || (f === 'Draft' ? v.status === 'Draft' : v.access === f)).length;
+  const premiumCount = match('Premium');
+  const freeCount = match('Free');
+  const liveCount = videos.filter((v) => v.status === 'Live').length;
+  const draftCount = match('Draft');
+  const totalViews = videos.reduce((sum, v) => sum + (v.views ?? 0), 0);
+  const premiumViews = videos.filter((v) => v.access === 'Premium').reduce((sum, v) => sum + (v.views ?? 0), 0);
+  const premiumViewsPct = totalViews > 0 ? Math.round((premiumViews / totalViews) * 100) : 0;
+  const totalSeconds = videos.reduce((sum, v) => sum + parseLengthSeconds(v.length), 0);
   const topics = Array.from(new Set(videos.map((v) => v.topic)));
   const rows = videos
     .filter((v) => (filter === 'all' || (filter === 'Draft' ? v.status === 'Draft' : v.access === filter)) && (topic === 'all' || v.topic === topic))
@@ -40,10 +61,10 @@ export default function UserVideosPage() {
       <ContentTabs current="/content/videos" />
 
       <KpiRow cols={4}>
-        <KpiCard label="Videos" value={163 + videos.length} hint={`${120 + match('Premium')} premium · ${43 + match('Free')} free`} />
-        <KpiCard label="Views (Nov)" value="48,200" hint="Premium 71%" />
-        <KpiCard label="Unlock clicks" value="1,920" valueTone="primary" hint="“Get Premium” from a video" />
-        <KpiCard label="Watch time (Nov)" value="3,920 h" hint="Premium videos 74%" />
+        <KpiCard label="Videos" value={videos.length} hint={`${premiumCount} premium · ${freeCount} free`} />
+        <KpiCard label="Live" value={liveCount} valueTone="primary" hint={`${draftCount} draft${draftCount === 1 ? '' : 's'}`} />
+        <KpiCard label="Views" value={totalViews.toLocaleString('en-IN')} hint={totalViews > 0 ? `Premium ${premiumViewsPct}%` : 'No views recorded yet'} />
+        <KpiCard label="Total length" value={formatTotalDuration(totalSeconds)} hint={`Across ${videos.length} video${videos.length === 1 ? '' : 's'}`} />
       </KpiRow>
 
       <div className="row-wrap">

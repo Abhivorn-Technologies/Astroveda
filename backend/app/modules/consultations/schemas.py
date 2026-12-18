@@ -13,6 +13,7 @@ class ConsultationCategoryOut(BaseModel):
     topics: list[str]
     duration_seconds: int
     price: float
+    premium_price: float | None = None
     disclaimer: str | None = None
     display_order: int
 

@@ -1,12 +1,13 @@
 import { Suspense, useEffect, useState } from 'react';
 import { DashboardSplash } from './components/common/DashboardSplash';
+import { PageLoader } from './components/common/PageLoader';
 import { AdminLayout } from './components/layout/AdminLayout';
 import { ToastProvider } from './hooks/useToast';
 import NotFoundPage from './pages/NotFoundPage';
 import { matchPath, navigate, ParamsProvider, useLocation } from './routes/router';
 import { appRoutes, authRoutes, type RouteDef } from './routes/routes';
 import { authStore, restoreSession } from './services/auth';
-import { hydrateAllStores, hydrationStore, resetHydration } from './services/hydrate';
+import { ensureRouteData, hydrationStore, initSessionHydration, resetHydration } from './services/hydrate';
 import { useStore } from './utils/store';
 
 function findRoute(routes: RouteDef[], pathname: string) {
@@ -15,14 +16,6 @@ function findRoute(routes: RouteDef[], pathname: string) {
     if (params) return { route, params };
   }
   return null;
-}
-
-function Loading() {
-  return (
-    <div style={{ padding: 40, color: 'var(--color-text-muted)', fontWeight: 600 }} role="status">
-      Loading…
-    </div>
-  );
 }
 
 export default function App() {
@@ -48,11 +41,15 @@ export default function App() {
   useEffect(() => {
     if (!auth.initialized) return;
     if (signedIn) {
-      void hydrateAllStores();
+      if (hydrationStore.get().status === 'idle') {
+        void initSessionHydration(pathname);
+      } else {
+        void ensureRouteData(pathname);
+      }
     } else {
       resetHydration();
     }
-  }, [auth.initialized, signedIn]);
+  }, [auth.initialized, signedIn, pathname]);
 
   const authMatch = findRoute(authRoutes, pathname);
   const appMatch = authMatch ? null : findRoute(appRoutes, pathname);
@@ -76,7 +73,7 @@ export default function App() {
     const Page = authMatch.route.page;
     return (
       <ToastProvider>
-        <Suspense fallback={<Loading />}>
+        <Suspense fallback={<PageLoader />}>
           <Page />
         </Suspense>
       </ToastProvider>
@@ -92,7 +89,7 @@ export default function App() {
   return (
     <ToastProvider>
       <AdminLayout>
-        <Suspense fallback={<Loading />}>
+        <Suspense fallback={<PageLoader />}>
           {appMatch ? (
             <ParamsProvider params={appMatch.params}>
               <appMatch.route.page key={pathname} />

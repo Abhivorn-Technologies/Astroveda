@@ -107,7 +107,7 @@ export default function CategoriesPage() {
             { key: 'm', header: 'Mode', width: 100, render: (c) => c.modes.map((m) => (m === 'Call' ? 'Audio' : m)).join(' · ') },
             { key: 'd', header: 'Duration', width: 84, render: (c) => `${c.duration} min` },
             { key: 'p', header: 'Price', width: 70, align: 'right', render: (c) => <span className="t-strong">₹{c.price}</span> },
-            { key: 'pp', header: 'Premium price', width: 110, align: 'right', render: (c) => <span className="c-primary t-strong">₹{c.premiumPrice}</span> },
+            { key: 'pp', header: 'Premium price', width: 110, align: 'right', render: (c) => <span className="c-primary t-strong">{c.premiumPrice != null ? `₹${c.premiumPrice}` : '—'}</span> },
             { key: 'a', header: 'Astrologers', width: 96, align: 'right', render: (c) => c.astrologers },
             { key: 'b', header: 'Booked (Nov)', width: 104, align: 'right', render: (c) => c.booked },
             {

@@ -1,11 +1,13 @@
 import type {
   Astrologer,
+  AstrologerOffer,
   Banner,
   CallLogEntry,
   Category,
   Coupon,
   HoroscopeEntry,
   Notice,
+  NoticeAck,
   Pandit,
   PoojaOrder,
   Product,
@@ -304,6 +306,7 @@ export const categoriesApi = {
         topics: category.explore.filter(Boolean),
         duration_seconds: category.duration * 60,
         price: category.price,
+        premium_price: category.premiumPrice,
         disclaimer: category.disclaimer || null,
         is_active: category.visible,
       });
@@ -316,6 +319,7 @@ export const categoriesApi = {
         topics: category.explore.filter(Boolean),
         duration_seconds: Math.max(60, category.duration * 60),
         price: category.price,
+        premium_price: category.premiumPrice,
         disclaimer: category.disclaimer || null,
         is_active: category.visible,
       });
@@ -351,6 +355,7 @@ export const remediesApi = {
         preparation_checklist: checklist,
         online_price: remedy.price,
         offline_price: remedy.price,
+        premium_price: remedy.premiumPrice ?? null,
         duration_minutes: Math.max(15, mins),
         is_active: remedy.visible,
       });
@@ -364,6 +369,7 @@ export const remediesApi = {
         preparation_checklist: checklist,
         online_price: remedy.price,
         offline_price: remedy.price,
+        premium_price: remedy.premiumPrice ?? null,
         duration_minutes: Math.max(15, mins),
         is_active: remedy.visible,
       });
@@ -510,6 +516,12 @@ export const storeApi = {
       ),
     );
   },
+  async uploadImage(file: File, folder = 'products'): Promise<string> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await http.upload<{ url: string }>(`/api/v1/admin/uploads?folder=${encodeURIComponent(folder)}`, formData);
+    return res.url;
+  },
   async saveProduct(product: Product) {
     const firstVariant = product.variants[0] || { size: 'Standard', mrp: 999, price: 799, stock: 10 };
     const totalStock = product.variants.reduce((sum, v) => sum + v.stock, 0);
@@ -523,7 +535,8 @@ export const storeApi = {
         category: product.category,
         description: product.description,
         benefits,
-        variants: product.variants.map((v) => v.size),
+        variants: product.variants,
+        images: product.images ?? [],
         mrp: firstVariant.mrp,
         selling_price: firstVariant.price,
         stock: totalStock,
@@ -539,8 +552,8 @@ export const storeApi = {
         category: product.category,
         description: product.description,
         benefits,
-        images: [],
-        variants: product.variants.map((v) => v.size),
+        images: product.images ?? [],
+        variants: product.variants,
         mrp: firstVariant.mrp,
         selling_price: firstVariant.price,
         stock: totalStock,
@@ -560,33 +573,109 @@ export const storeApi = {
 
 /* ---------------- Offers & coupons ---------------- */
 export const offersApi = {
+  async refreshSummary() {
+    const s = await http.get<Record<string, any>>('/api/v1/admin/offers/summary');
+    db.offersSummary.set(() => ({
+      astrologersUsingOffers: Number(s.astrologers_using_offers ?? 0),
+      totalAstrologers: Number(s.total_astrologers ?? 0),
+      monthlyCouponDiscount: Number(s.monthly_coupon_discount ?? 0),
+      monthlyDiscountOrders: Number(s.monthly_discount_orders ?? 0),
+      monthLabel: String(s.month_label || new Date().toLocaleDateString('en-IN', { month: 'short' })),
+    }));
+  },
   async setOfferLive(id: string, live: boolean) {
     await http.patch(`/api/v1/admin/offers/${id}`, { live });
     db.offers.set((list) => replace(list, (o) => o.id === id, (o) => ({ ...o, live })));
+    void offersApi.refreshSummary().catch(() => {});
   },
-  async updateOffer(id: string, patch: { value: string; dates: string }) {
+  async createOffer(offer: Omit<AstrologerOffer, 'id'>) {
+    const created = await http.post<AstrologerOffer>('/api/v1/admin/offers', offer);
+    db.offers.set((list) => [created, ...list]);
+    void offersApi.refreshSummary().catch(() => {});
+    return created;
+  },
+  async updateOffer(id: string, patch: { name?: string; sub?: string; who?: string; value?: string; dates?: string }) {
     await http.patch(`/api/v1/admin/offers/${id}`, patch);
     db.offers.set((list) => replace(list, (o) => o.id === id, (o) => ({ ...o, ...patch })));
   },
-  async setCouponLive(code: string, live: boolean) {
-    const coupons = await http.get<Record<string, any>[]>('/api/v1/admin/coupons');
-    const found = coupons.find((c) => c.code === code);
-    if (found) {
-      await http.patch(`/api/v1/admin/coupons/${found.id}`, { is_active: live });
-    }
-    db.coupons.set((list) => replace(list, (c) => c.code === code, (c) => ({ ...c, live })));
+  async deleteOffer(id: string) {
+    await http.del(`/api/v1/admin/offers/${id}`);
+    db.offers.set((list) => list.filter((o) => o.id !== id));
+    void offersApi.refreshSummary().catch(() => {});
   },
-  async createCoupon(coupon: Coupon) {
+  async setCouponLive(code: string, live: boolean) {
+    const current = db.coupons.get().find((c) => c.code === code);
+    let couponId = current?.id;
+    if (!couponId) {
+      const coupons = await http.get<Record<string, any>[]>('/api/v1/admin/coupons');
+      const found = coupons.find((c) => c.code === code);
+      couponId = found?.id ? String(found.id) : undefined;
+    }
+    if (couponId) {
+      await http.patch(`/api/v1/admin/coupons/${couponId}`, { is_active: live });
+    }
+    db.coupons.set((list) => replace(list, (c) => c.code === code, (c) => ({ ...c, id: couponId ?? c.id, live })));
+  },
+  async createCoupon(coupon: Coupon, expiresAt?: string | null) {
     const isPercent = coupon.off.includes('%');
     const numericVal = parseFloat(coupon.off.replace(/[^0-9.]/g, '')) || 10;
-    await http.post('/api/v1/admin/coupons', {
+    const created = await http.post<Record<string, any>>('/api/v1/admin/coupons', {
       code: coupon.code,
       discount_type: isPercent ? 'percent' : 'flat',
       discount_value: numericVal,
       min_order_amount: coupon.minOrder || 0,
+      expires_at: expiresAt || null,
       is_active: coupon.live,
+      used_on: coupon.usedOn,
+      usage_limit: coupon.limit,
     });
-    db.coupons.set((list) => [coupon, ...list]);
+    db.coupons.set((list) => [{ ...coupon, id: created?.id ? String(created.id) : undefined }, ...list]);
+  },
+  async updateCoupon(
+    coupon: Coupon,
+    patch: {
+      usedOn: Coupon['usedOn'];
+      off: string;
+      minOrder: number;
+      limit: number | null;
+      validTill: string;
+      expiresAt?: string | null;
+    },
+  ) {
+    let couponId = coupon.id;
+    if (!couponId) {
+      const coupons = await http.get<Record<string, any>[]>('/api/v1/admin/coupons');
+      const found = coupons.find((c) => c.code === coupon.code);
+      couponId = found?.id ? String(found.id) : undefined;
+    }
+    if (!couponId) throw new Error('Coupon not found.');
+
+    const isPercent = patch.off.includes('%');
+    const numericVal = parseFloat(patch.off.replace(/[^0-9.]/g, '')) || 10;
+    await http.patch(`/api/v1/admin/coupons/${couponId}`, {
+      discount_type: isPercent ? 'percent' : 'flat',
+      discount_value: numericVal,
+      min_order_amount: patch.minOrder,
+      used_on: patch.usedOn,
+      usage_limit: patch.limit,
+      clear_usage_limit: patch.limit === null,
+      ...(patch.expiresAt !== undefined ? { expires_at: patch.expiresAt, clear_expiry: patch.expiresAt === null } : {}),
+    });
+    db.coupons.set((list) =>
+      replace(
+        list,
+        (c) => c.code === coupon.code,
+        (c) => ({
+          ...c,
+          id: couponId,
+          usedOn: patch.usedOn,
+          off: patch.off,
+          minOrder: patch.minOrder,
+          limit: patch.limit,
+          validTill: patch.validTill,
+        }),
+      ),
+    );
   },
 };
 
@@ -594,7 +683,8 @@ export const offersApi = {
 export const contentApi = {
   async saveVideo(video: Video) {
     const [m = '5', s = '0'] = video.length.split(':');
-    const duration = Math.max(1, Number(m) * 60 + Number(s));
+    const parsed = (Number(m) || 0) * 60 + (Number(s) || 0);
+    const duration = parsed > 0 ? parsed : 300;
     if (isUuid(video.id)) {
       await http.patch(`/api/v1/admin/videos/${video.id}`, {
         title_en: video.title,
@@ -673,9 +763,15 @@ export const noticesApi = {
   async send(notice: Omit<Notice, 'id' | 'read' | 'sentLabel'>) {
     const created = await http.post<Notice>('/api/v1/admin/notices', notice);
     db.notices.set((list) => [created, ...list]);
+    return created;
   },
-  async remind(_astrologerId: string) {
-    // No-op
+  async getAcknowledgements(noticeId: string): Promise<NoticeAck[]> {
+    return http.get<NoticeAck[]>(`/api/v1/admin/notices/${noticeId}/acknowledgements`);
+  },
+  async remind(astrologerId: string, noticeId?: string) {
+    if (noticeId) {
+      await http.post(`/api/v1/admin/notices/${noticeId}/remind`, { astrologer_id: astrologerId });
+    }
   },
   async schedulePush(push: Omit<PushNotification, 'id' | 'opened'>) {
     const created = await http.post<PushNotification>('/api/v1/admin/push-notifications', push);

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Avatar } from '../../components/common/Avatar';
 import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
@@ -12,7 +12,7 @@ import { useToast } from '../../hooks/useToast';
 import { navigate, useLocation } from '../../routes/router';
 import { noticesApi } from '../../services/api';
 import { db } from '../../services/db';
-import type { Notice, NoticeType } from '../../types';
+import type { Notice, NoticeAck, NoticeType } from '../../types';
 import { formatDate } from '../../utils/format';
 import { useStore } from '../../utils/store';
 
@@ -28,7 +28,41 @@ export default function NoticesPage() {
   const [selectedId, setSelectedId] = useState(notices[0]?.id);
   const selected = notices.find((n) => n.id === selectedId) ?? notices[0];
   const rows = notices.filter((n) => filter === 'all' || n.type === filter);
-  const showAcks = selected?.id === 'N-41';
+  const [ackRows, setAckRows] = useState<NoticeAck[]>([]);
+  const [acksLoading, setAcksLoading] = useState(false);
+
+  useEffect(() => {
+    if (!selected) {
+      setAckRows([]);
+      return;
+    }
+    if (selected.recipients && selected.recipients.length > 0) {
+      setAckRows(selected.recipients);
+      return;
+    }
+    let cancelled = false;
+    setAcksLoading(true);
+    noticesApi
+      .getAcknowledgements(selected.id)
+      .then((list) => {
+        if (!cancelled) {
+          setAckRows(list.length > 0 ? list : selected.id === 'N-41' ? acks : []);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAckRows(selected.id === 'N-41' ? acks : []);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAcksLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selected?.id, selected?.recipients, acks]);
+
+  const showAcks = ackRows.length > 0;
 
   return (
     <div className="stack">
@@ -81,9 +115,11 @@ export default function NoticesPage() {
 
           {selected && (
             <Card title={`Acknowledgements · ${selected.subject}`} actions={<span className="t-small-muted">{selected.total - selected.read} have not read</span>}>
-              {showAcks ? (
+              {acksLoading ? (
+                <p className="t-secondary">Loading acknowledgements…</p>
+              ) : showAcks ? (
                 <DataTable
-                  rows={acks}
+                  rows={ackRows}
                   rowKey={(a) => a.astrologerId}
                   minWidth={520}
                   columns={[
@@ -112,7 +148,7 @@ export default function NoticesPage() {
                             <Button
                               size="sm"
                               onClick={async () => {
-                                await noticesApi.remind(a.astrologerId);
+                                await noticesApi.remind(a.astrologerId, selected.id);
                                 toast.success(`Reminder sent to ${a.astrologerName}.`);
                               }}
                             >
@@ -125,7 +161,7 @@ export default function NoticesPage() {
                 />
               ) : (
                 <p className="t-secondary">
-                  {selected.read} of {selected.total} have read this notice. Per-astrologer detail in this mock is only available for “Update your bank details”.
+                  {selected.read} of {selected.total} have read this notice.
                 </p>
               )}
             </Card>
@@ -152,9 +188,13 @@ function NewNoticeCard() {
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const totalAstrologers = astrologers.length;
+  const onlineAstrologers = astrologers.filter((a) => a.status === 'Online').length;
+  const todayIso = new Date().toISOString().slice(0, 10);
+
   const toOptions = [
-    { value: 'all', label: 'All astrologers (128)' },
-    { value: 'online', label: 'Online now' },
+    { value: 'all', label: `All astrologers (${totalAstrologers})` },
+    { value: 'online', label: `Online now (${onlineAstrologers})` },
     ...astrologers.map((a) => ({ value: a.id, label: `${a.name} · ${a.id}` })),
   ];
 
@@ -162,7 +202,7 @@ function NewNoticeCard() {
     const e: Record<string, string> = {};
     if (subject.trim().length < 5) e.subject = 'Enter a subject (5+ characters).';
     if (message.trim().length < 15) e.message = 'Write the message (15+ characters).';
-    if (due && due < '2026-12-07') e.due = 'Due date can’t be in the past.';
+    if (due && due < todayIso) e.due = 'Due date can’t be in the past.';
     setErrors(e);
     return !Object.keys(e).length;
   };
@@ -176,15 +216,17 @@ function NewNoticeCard() {
       subject: subject.trim(),
       message: message.trim(),
       type,
-      sentTo: single ? '1 astrologer' : to === 'online' ? 'Online · 42' : 'All · 128',
-      total: single ? 1 : to === 'online' ? 42 : 128,
+      sentTo: single ? '1 astrologer' : to === 'online' ? `Online · ${onlineAstrologers}` : `All · ${totalAstrologers}`,
+      total: single ? 1 : to === 'online' ? onlineAstrologers : totalAstrologers,
       dueDate: due ? formatDate(due) : undefined,
       acknowledge: ack,
+      target: single ? 'single' : to,
+      targetAstrologerId: single?.id,
     };
-    await noticesApi.send(notice);
+    const created = await noticesApi.send(notice);
     setBusy(false);
     setPreview(false);
-    toast.success(`Notice sent to ${single ? single.name : notice.sentTo}.`);
+    toast.success(`Notice sent to ${single ? single.name : created?.sentTo ?? notice.sentTo}.`);
     setSubject('');
     setMessage('');
     setDue('');
@@ -208,7 +250,7 @@ function NewNoticeCard() {
         <SelectField label="Send to" value={to} onChange={setTo} options={toOptions} />
         <TextField id="notice-subject" label="Subject" value={subject} onChange={(v) => { setSubject(v); setErrors((x) => ({ ...x, subject: undefined })); }} placeholder="Update your bank details" maxLength={60} error={errors.subject} />
         <TextAreaField label="Message" value={message} onChange={(v) => { setMessage(v); setErrors((x) => ({ ...x, message: undefined })); }} rows={4} counter={500} error={errors.message} />
-        <TextField label="Due date (optional)" type="date" min="2026-12-07" value={due} onChange={(v) => { setDue(v); setErrors((x) => ({ ...x, due: undefined })); }} error={errors.due} />
+        <TextField label="Due date (optional)" type="date" min={todayIso} value={due} onChange={(v) => { setDue(v); setErrors((x) => ({ ...x, due: undefined })); }} error={errors.due} />
         <SettingRow title="Ask to acknowledge" hint="Astrologer taps “I have read this”" checked={ack} onChange={setAck} />
         <div className="row" style={{ gap: 10 }}>
           <Button onClick={() => validate() && setPreview(true)} style={{ flex: 1 }}>

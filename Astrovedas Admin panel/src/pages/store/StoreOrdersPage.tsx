@@ -28,14 +28,28 @@ export default function StoreOrdersPage() {
   const [source, setSource] = useState('all');
   const [sending, setSending] = useState<StoreOrder | null>(null);
 
-  const count = (s: StoreOrderStatus) => orders.filter((o) => o.status === s).length;
-  const rows = orders.filter(
+  const periodLabel = period === '30' ? 'Last 30 days' : period === '90' ? 'Last 90 days' : 'This year';
+  const periodOrders = orders.filter((o) => {
+    if (!o.createdAt) return true;
+    const d = new Date(o.createdAt);
+    if (Number.isNaN(d.getTime())) return true;
+    const now = new Date();
+    if (period === 'year') return d.getFullYear() === now.getFullYear();
+    const days = period === '30' ? 30 : 90;
+    return now.getTime() - d.getTime() <= days * 86_400_000;
+  });
+
+  const count = (s: StoreOrderStatus) => periodOrders.filter((o) => o.status === s).length;
+  const salesTotal = periodOrders
+    .filter((o) => o.status !== 'Cancelled')
+    .reduce((sum, o) => sum + o.amount, 0);
+  const rows = periodOrders.filter(
     (o) =>
       o.status === status &&
       (source === 'all' || (source === 'suggested' ? !!o.suggestedBy : !o.suggestedBy)) &&
       includesText([o.id, o.userName, o.userId, o.tracking ?? ''], query),
   );
-  const pager = usePagination(rows, 5, `${status}${source}${query}`);
+  const pager = usePagination(rows, 5, `${period}${status}${source}${query}`);
 
   const exportCSV = () => {
     downloadCSV(
@@ -57,10 +71,7 @@ export default function StoreOrdersPage() {
             <Dropdown
               ariaLabel="Period"
               value={period}
-              onChange={(k) => {
-                setPeriod(k);
-                if (k !== '30') toast.show('Mock data only covers the last 30 days. A backend would load this period.', 'info');
-              }}
+              onChange={setPeriod}
               options={[
                 { key: '30', label: 'Last 30 days' },
                 { key: '90', label: 'Last 90 days' },
@@ -73,10 +84,10 @@ export default function StoreOrdersPage() {
       />
 
       <KpiRow cols={4}>
-        <KpiCard label="Orders" value="312" hint="Last 30 days" />
+        <KpiCard label="Orders" value={periodOrders.length} hint={periodLabel} />
         <KpiCard label="To ship" value={count('To ship')} valueTone="warning" hint="Pack and add tracking" onClick={() => setStatus('To ship')} />
-        <KpiCard label="In transit" value={21 + count('Shipped')} hint="With courier" onClick={() => setStatus('Shipped')} />
-        <KpiCard label="Sales" value="₹4,86,200" valueTone="primary" hint="From remedies & store" />
+        <KpiCard label="In transit" value={count('Shipped')} hint="With courier" onClick={() => setStatus('Shipped')} />
+        <KpiCard label="Sales" value={formatINR(salesTotal)} valueTone="primary" hint="From remedies & store" />
       </KpiRow>
 
       <div className="row-wrap">

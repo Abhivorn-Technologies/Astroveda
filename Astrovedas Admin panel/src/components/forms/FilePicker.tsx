@@ -6,6 +6,7 @@ export interface PickedFile {
   size: number;
   type: string;
   url: string;
+  file?: File;
 }
 
 interface FilePickerProps {
@@ -45,7 +46,7 @@ export function FilePicker({ label, accept, maxMB, onPick, onError, variant = 's
           });
           if (!okType) return onError('This file type is not allowed.');
           if (file.size > maxMB * 1024 * 1024) return onError(`The file is larger than ${maxMB} MB.`);
-          onPick({ name: file.name, size: file.size, type: file.type, url: URL.createObjectURL(file) });
+          onPick({ name: file.name, size: file.size, type: file.type, url: URL.createObjectURL(file), file });
         }}
       />
     </>

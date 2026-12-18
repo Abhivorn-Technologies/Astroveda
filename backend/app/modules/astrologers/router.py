@@ -1,12 +1,16 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import AppException
 from app.core.pagination import PaginatedResponse, PaginationParams
 from app.core.security import get_current_active_user
 from app.db.session import get_db
+from app.modules.admin import panel_service
 from app.modules.astrologers import service
+from app.modules.astrologers.models import Astrologer
 from app.modules.astrologers.schemas import (
     FollowStatusOut,
     JoinQueueRequest,
@@ -44,6 +48,48 @@ async def list_astrologers(
         max_price=max_price,
         online_only=online_only,
     )
+
+
+async def _get_current_astrologer(
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+) -> Astrologer:
+    astro = (
+        await db.execute(select(Astrologer).where(Astrologer.phone == current_user.phone))
+    ).scalar_one_or_none()
+    if not astro:
+        raise AppException(
+            code="ASTROLOGER_NOT_FOUND",
+            message="Astrologer profile not found for this account",
+            status_code=403,
+        )
+    return astro
+
+
+@router.get("/me/notices")
+async def list_my_notices(
+    astrologer: Astrologer = Depends(_get_current_astrologer),
+    db: AsyncSession = Depends(get_db),
+):
+    return await panel_service.list_astrologer_notices(db, astrologer)
+
+
+@router.post("/me/notices/{notice_id}/read")
+async def mark_my_notice_read(
+    notice_id: str,
+    astrologer: Astrologer = Depends(_get_current_astrologer),
+    db: AsyncSession = Depends(get_db),
+):
+    return await panel_service.mark_astrologer_notice(db, astrologer, notice_id, acknowledge=False)
+
+
+@router.post("/me/notices/{notice_id}/acknowledge")
+async def acknowledge_my_notice(
+    notice_id: str,
+    astrologer: Astrologer = Depends(_get_current_astrologer),
+    db: AsyncSession = Depends(get_db),
+):
+    return await panel_service.mark_astrologer_notice(db, astrologer, notice_id, acknowledge=True)
 
 
 @router.get("/{astrologer_id}", response_model=UserAstrologerDetailOut)

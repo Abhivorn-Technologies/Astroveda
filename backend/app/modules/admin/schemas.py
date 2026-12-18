@@ -156,6 +156,7 @@ class AdminCategoryCreateRequest(BaseModel):
     topics: list[str] = Field(default_factory=list, examples=[["Job switch", "Promotion", "Business"]])
     duration_seconds: int = Field(..., ge=60, le=3600, examples=[360])
     price: float = Field(..., gt=0, examples=[200.0])
+    premium_price: float | None = Field(default=None, gt=0, examples=[190.0])
     disclaimer: str | None = Field(
         default=None,
         examples=[None],
@@ -171,6 +172,7 @@ class AdminCategoryUpdateRequest(BaseModel):
     topics: list[str] | None = None
     duration_seconds: int | None = Field(default=None, ge=60, le=3600)
     price: float | None = Field(default=None, gt=0)
+    premium_price: float | None = Field(default=None, gt=0)
     disclaimer: str | None = None
     display_order: int | None = Field(default=None, ge=0)
     is_active: bool | None = None
@@ -184,6 +186,7 @@ class AdminCategoryOut(BaseModel):
     topics: list[str]
     duration_seconds: int
     price: float
+    premium_price: float | None = None
     disclaimer: str | None = None
     display_order: int
     is_active: bool
@@ -204,6 +207,13 @@ class AdminReviewModerationOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class AdminProductVariant(BaseModel):
+    size: str = Field(..., min_length=1, max_length=80)
+    mrp: float = Field(..., gt=0)
+    price: float = Field(..., gt=0)
+    stock: int = Field(default=0, ge=0)
+
+
 class AdminProductCreateRequest(BaseModel):
     sku: str = Field(..., min_length=1, max_length=64, examples=["RUD-5M-001"])
     name: str = Field(..., min_length=1, max_length=160, examples=["5 Mukhi Rudraksha Mala"])
@@ -211,7 +221,7 @@ class AdminProductCreateRequest(BaseModel):
     description: str | None = Field(default=None, examples=["Authentic Nepal 5 Mukhi Rudraksha."])
     benefits: list[str] = Field(default_factory=list, examples=[["Peace", "Focus", "Health"]])
     images: list[str] = Field(default_factory=list)
-    variants: list[str] = Field(default_factory=list, examples=[["6mm", "8mm"]])
+    variants: list[str | AdminProductVariant] = Field(default_factory=list, examples=[["6mm", "8mm"]])
     mrp: float = Field(..., gt=0, examples=[1499.0])
     selling_price: float = Field(..., gt=0, examples=[999.0])
     stock: int = Field(default=0, ge=0, examples=[25])
@@ -225,7 +235,7 @@ class AdminProductUpdateRequest(BaseModel):
     description: str | None = None
     benefits: list[str] | None = None
     images: list[str] | None = None
-    variants: list[str] | None = None
+    variants: list[str | AdminProductVariant] | None = None
     mrp: float | None = Field(default=None, gt=0)
     selling_price: float | None = Field(default=None, gt=0)
     stock: int | None = Field(default=None, ge=0)
@@ -241,7 +251,7 @@ class AdminProductOut(BaseModel):
     description: str | None = None
     benefits: list[str]
     images: list[str]
-    variants: list[str]
+    variants: list[str | AdminProductVariant]
     mrp: float
     selling_price: float
     stock: int
@@ -260,6 +270,10 @@ class AdminCouponCreateRequest(BaseModel):
     max_discount: float | None = Field(default=None, gt=0, examples=[200.0])
     expires_at: datetime | None = None
     is_active: bool = True
+    used_on: Literal["Store", "Pooja", "Both"] = "Store"
+    usage_limit: int | None = Field(default=None, ge=1)
+    per_user_limit: int | None = Field(default=1, ge=1)
+    starts_at: str | None = None
 
 
 class AdminCouponOut(BaseModel):
@@ -271,6 +285,11 @@ class AdminCouponOut(BaseModel):
     max_discount: float | None = None
     expires_at: datetime | None = None
     is_active: bool
+    used_count: int = 0
+    used_on: str = "Store"
+    usage_limit: int | None = None
+    per_user_limit: int | None = None
+    starts_at: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -386,6 +405,7 @@ class AdminPoojaCreateRequest(BaseModel):
     )
     online_price: float = Field(..., gt=0, examples=[1100.0])
     offline_price: float = Field(..., gt=0, examples=[3100.0])
+    premium_price: float | None = Field(default=None, gt=0, examples=[999.0])
     duration_minutes: int = Field(default=60, ge=15, examples=[60])
     max_slots_per_time: int = Field(default=3, ge=1, examples=[3])
     available_slots: list[str] = Field(default_factory=lambda: ["07:00", "09:00", "11:00", "17:00"])
@@ -398,6 +418,7 @@ class AdminPoojaOut(BaseModel):
     category: str
     online_price: float
     offline_price: float
+    premium_price: float | None = None
     duration_minutes: int
     max_slots_per_time: int
     available_slots: list[str]

@@ -18,6 +18,9 @@ from app.modules.admin.panel_schemas import (
     AdminMarkSettledRequest,
     AdminNavCountsOut,
     AdminNoticeCreateRequest,
+    AdminNoticeRemindRequest,
+    AdminOfferCreateRequest,
+    AdminOffersSummaryOut,
     AdminOfferUpdateRequest,
     AdminPanditCreateRequest,
     AdminPanditUpdateRequest,
@@ -364,6 +367,23 @@ async def list_offers(
     return await panel_service.list_offers(db)
 
 
+@panel_router.get("/offers/summary", response_model=AdminOffersSummaryOut)
+async def get_offers_summary(
+    db: AsyncSession = Depends(get_db),
+    _: dict[str, Any] = Depends(require_admin_role("super_admin", "ops_dispatch")),
+):
+    return await panel_service.get_offers_summary(db)
+
+
+@panel_router.post("/offers", status_code=201)
+async def create_offer(
+    payload: AdminOfferCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    admin: dict[str, Any] = Depends(require_admin_role("super_admin", "ops_dispatch")),
+):
+    return await panel_service.create_offer(db, admin["sub"], payload)
+
+
 @panel_router.patch("/offers/{offer_id}")
 async def update_offer(
     offer_id: str,
@@ -372,6 +392,15 @@ async def update_offer(
     admin: dict[str, Any] = Depends(require_admin_role("super_admin", "ops_dispatch")),
 ):
     return await panel_service.update_offer(db, admin["sub"], offer_id, payload)
+
+
+@panel_router.delete("/offers/{offer_id}")
+async def delete_offer(
+    offer_id: str,
+    db: AsyncSession = Depends(get_db),
+    admin: dict[str, Any] = Depends(require_admin_role("super_admin", "ops_dispatch")),
+):
+    return await panel_service.delete_offer(db, admin["sub"], offer_id)
 
 
 @panel_router.get("/horoscope")
@@ -407,6 +436,25 @@ async def create_notice(
     admin: dict[str, Any] = Depends(require_admin_role("super_admin", "ops_dispatch")),
 ):
     return await panel_service.create_notice(db, admin["sub"], payload)
+
+
+@panel_router.get("/notices/{notice_id}/acknowledgements")
+async def get_notice_acknowledgements(
+    notice_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: dict[str, Any] = Depends(require_admin_role("super_admin", "ops_dispatch", "support")),
+):
+    return await panel_service.get_notice_acknowledgements(db, notice_id)
+
+
+@panel_router.post("/notices/{notice_id}/remind")
+async def remind_notice(
+    notice_id: str,
+    payload: AdminNoticeRemindRequest | None = None,
+    db: AsyncSession = Depends(get_db),
+    admin: dict[str, Any] = Depends(require_admin_role("super_admin", "ops_dispatch", "support")),
+):
+    return await panel_service.remind_notice(db, admin["sub"], notice_id, payload)
 
 
 @panel_router.get("/push-notifications")

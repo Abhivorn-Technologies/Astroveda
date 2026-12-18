@@ -100,13 +100,6 @@ export default function UploadVideoPage() {
       added: status === 'Live' ? existing?.added && existing.added !== '—' ? existing.added : '7 Dec' : existing?.added ?? '—',
       order: o,
     };
-    // Re-number the other videos of the same app so the order stays unique.
-    db.videos.set((list) => {
-      const others = list.filter((v) => v.app === app && v.id !== video.id).sort((a, b) => a.order - b.order);
-      others.splice(o - 1, 0, video);
-      const renumbered = new Map(others.map((v, i) => [v.id, i + 1]));
-      return list.map((v) => (renumbered.has(v.id) ? { ...v, order: renumbered.get(v.id) ?? v.order } : v));
-    });
     await contentApi.saveVideo({ ...video });
     setBusy(null);
     toast.success(

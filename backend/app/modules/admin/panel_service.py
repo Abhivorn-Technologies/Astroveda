@@ -20,6 +20,8 @@ from app.modules.admin.panel_schemas import (
     AdminHoroscopeEntry,
     AdminMarkSettledRequest,
     AdminNoticeCreateRequest,
+    AdminNoticeRemindRequest,
+    AdminOfferCreateRequest,
     AdminOfferUpdateRequest,
     AdminPanditCreateRequest,
     AdminPanditUpdateRequest,
@@ -35,6 +37,7 @@ from app.modules.auth.models import User
 from app.modules.auth.schemas import normalize_indian_phone
 from app.modules.consultations.models import Consultation, ConsultationCategory
 from app.modules.home.models import PromotionalBanner
+from app.modules.notifications.models import AppNotification
 from app.modules.poojas.models import PoojaBooking, PoojaItem
 from app.modules.poojas.service import _to_booking_out
 from app.modules.store.models import Coupon, StoreOrder, StoreProduct
@@ -702,10 +705,14 @@ async def update_pooja_admin(
     pooja = await db.get(PoojaItem, pooja_id)
     if not pooja:
         raise AppException(code="NOT_FOUND", message="Pooja not found", status_code=404)
-    for field, val in payload.model_dump(exclude_none=True).items():
-        if field in ("online_price", "offline_price"):
-            setattr(pooja, field, Decimal(str(val)))
-        else:
+    updates = payload.model_dump(exclude_unset=True)
+    for field, val in updates.items():
+        if field in ("online_price", "offline_price", "premium_price"):
+            if val is not None:
+                setattr(pooja, field, Decimal(str(val)))
+            elif field == "premium_price":
+                setattr(pooja, field, None)
+        elif val is not None:
             setattr(pooja, field, val)
     db.add(
         AdminAuditLog(
@@ -713,7 +720,7 @@ async def update_pooja_admin(
             action="update_pooja",
             entity_type="pooja",
             entity_id=str(pooja.id),
-            after_state=payload.model_dump(exclude_none=True),
+            after_state=updates,
         )
     )
     await db.commit()
@@ -775,15 +782,36 @@ async def get_product_admin(db: AsyncSession, product_id: UUID) -> StoreProduct:
 async def update_coupon_admin(
     db: AsyncSession, admin_id: str, coupon_id: UUID, payload: AdminCouponUpdateRequest
 ) -> Coupon:
+    from app.modules.admin.service import _apply_coupon_meta, _get_coupon_meta, _save_coupon_meta
+
     coupon = await db.get(Coupon, coupon_id)
     if not coupon:
         raise AppException(code="NOT_FOUND", message="Coupon not found", status_code=404)
     if payload.is_active is not None:
         coupon.is_active = payload.is_active
+    if payload.discount_type is not None:
+        coupon.discount_type = payload.discount_type
     if payload.discount_value is not None:
         coupon.discount_value = Decimal(str(payload.discount_value))
     if payload.min_order_amount is not None:
         coupon.min_order_amount = Decimal(str(payload.min_order_amount))
+    if payload.clear_expiry:
+        coupon.expires_at = None
+    elif payload.expires_at is not None:
+        coupon.expires_at = payload.expires_at
+
+    meta_map = dict(await _get_coupon_meta(db))
+    key = coupon.code.upper()
+    entry = dict(meta_map.get(key) or {})
+    if payload.used_on is not None:
+        entry["used_on"] = payload.used_on
+    if payload.clear_usage_limit:
+        entry["usage_limit"] = None
+    elif payload.usage_limit is not None:
+        entry["usage_limit"] = payload.usage_limit
+    meta_map[key] = entry
+    await _save_coupon_meta(db, meta_map, admin_id)
+
     db.add(
         AdminAuditLog(
             admin_id=UUID(admin_id),
@@ -795,6 +823,7 @@ async def update_coupon_admin(
     )
     await db.commit()
     await db.refresh(coupon)
+    _apply_coupon_meta(coupon, entry)
     return coupon
 
 
@@ -963,6 +992,19 @@ async def list_offers(db: AsyncSession) -> list[dict[str, Any]]:
     return await _get_setting_json(db, "admin_offers", [])
 
 
+async def create_offer(
+    db: AsyncSession, admin_id: str, payload: AdminOfferCreateRequest
+) -> dict[str, Any]:
+    offers = await list_offers(db)
+    new_offer = {
+        "id": f"offer_{uuid.uuid4().hex[:8]}",
+        **payload.model_dump(),
+    }
+    offers.insert(0, new_offer)
+    await _set_setting_json(db, admin_id, "admin_offers", offers, action="create_offer")
+    return new_offer
+
+
 async def update_offer(
     db: AsyncSession, admin_id: str, offer_id: str, payload: AdminOfferUpdateRequest
 ) -> dict[str, Any]:
@@ -974,6 +1016,63 @@ async def update_offer(
             await _set_setting_json(db, admin_id, "admin_offers", offers, action="update_offer")
             return o
     raise AppException(code="NOT_FOUND", message="Offer not found", status_code=404)
+
+
+async def delete_offer(db: AsyncSession, admin_id: str, offer_id: str) -> dict[str, str]:
+    offers = await list_offers(db)
+    remaining = [o for o in offers if o.get("id") != offer_id]
+    if len(remaining) == len(offers):
+        raise AppException(code="NOT_FOUND", message="Offer not found", status_code=404)
+    await _set_setting_json(db, admin_id, "admin_offers", remaining, action="delete_offer")
+    return {"status": "deleted"}
+
+
+async def get_offers_summary(db: AsyncSession) -> dict[str, Any]:
+    total_astrologers = int(
+        (
+            await db.execute(
+                select(func.count()).select_from(Astrologer).where(Astrologer.is_active.is_(True))
+            )
+        ).scalar_one()
+    )
+    offers = await list_offers(db)
+    has_live_offers = any(bool(o.get("live")) for o in offers)
+    astrologers_using_offers = 0
+    if has_live_offers:
+        astrologers_using_offers = int(
+            (
+                await db.execute(
+                    select(func.count())
+                    .select_from(Astrologer)
+                    .where(
+                        Astrologer.is_active.is_(True),
+                        Astrologer.is_enrolled_free_chat.is_(True),
+                    )
+                )
+            ).scalar_one()
+        )
+    now = datetime.now(UTC)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    discount_row = (
+        await db.execute(
+            select(
+                func.coalesce(func.sum(StoreOrder.discount_amount), 0),
+                func.count(StoreOrder.id),
+            ).where(
+                StoreOrder.created_at >= month_start,
+                StoreOrder.discount_amount > 0,
+                StoreOrder.payment_status != "failed",
+                StoreOrder.status != "cancelled",
+            )
+        )
+    ).one()
+    return {
+        "astrologers_using_offers": astrologers_using_offers,
+        "total_astrologers": total_astrologers,
+        "monthly_coupon_discount": float(discount_row[0] or 0),
+        "monthly_discount_orders": int(discount_row[1] or 0),
+        "month_label": now.strftime("%b"),
+    }
 
 
 async def list_horoscope(db: AsyncSession) -> list[dict[str, Any]]:
@@ -996,30 +1095,257 @@ async def upsert_horoscope_sign(
     return await _set_setting_json(db, admin_id, "admin_horoscope", items, action="upsert_horoscope")
 
 
+def _sync_notice_counts(notice: dict[str, Any]) -> dict[str, Any]:
+    recipients = notice.get("recipients")
+    if isinstance(recipients, list) and recipients:
+        notice["total"] = len(recipients)
+        notice["read"] = sum(1 for r in recipients if r.get("read"))
+    return notice
+
+
+def _resolve_notice_target(payload: AdminNoticeCreateRequest) -> tuple[str, str | None]:
+    target = (payload.target or "").strip().lower()
+    if payload.targetAstrologerId:
+        return "single", payload.targetAstrologerId
+    if target in ("all", "online"):
+        return target, None
+    if payload.target:
+        return "single", payload.target
+    sent_lower = payload.sentTo.strip().lower()
+    if sent_lower.startswith("online"):
+        return "online", None
+    return "all", None
+
+
 async def list_notices(db: AsyncSession) -> list[dict[str, Any]]:
-    return await _get_setting_json(db, "admin_notices", [])
+    notices = await _get_setting_json(db, "admin_notices", [])
+    return [_sync_notice_counts(dict(n)) for n in notices]
 
 
 async def create_notice(
     db: AsyncSession, admin_id: str, payload: AdminNoticeCreateRequest
 ) -> dict[str, Any]:
-    notices = await list_notices(db)
+    notices = await _get_setting_json(db, "admin_notices", [])
+    scope, astrologer_id = _resolve_notice_target(payload)
+
+    stmt = select(Astrologer).where(Astrologer.is_active.is_(True))
+    if scope == "online":
+        stmt = stmt.where(Astrologer.is_online.is_(True))
+    elif scope == "single" and astrologer_id:
+        try:
+            stmt = stmt.where(Astrologer.id == UUID(astrologer_id))
+        except ValueError:
+            stmt = stmt.where(Astrologer.id == None)  # noqa: E711
+
+    astrologers = list((await db.execute(stmt.order_by(Astrologer.name.asc()))).scalars().all())
+    recipients = [
+        {
+            "astrologerId": str(a.id),
+            "astrologerName": a.name,
+            "read": False,
+            "readAt": None,
+            "acknowledged": None,
+            "remindedAt": None,
+        }
+        for a in astrologers
+    ]
+
+    total = len(recipients) if recipients else payload.total
+    if scope == "single":
+        sent_to = "1 astrologer" if total <= 1 else f"{total} astrologers"
+    elif scope == "online":
+        sent_to = f"Online · {total}"
+    else:
+        sent_to = f"All · {total}"
+
     due = f" · due {payload.dueDate}" if payload.dueDate else ""
     item = {
         "id": f"N-{int(datetime.now(UTC).timestamp() * 1000)}",
         "subject": payload.subject,
         "message": payload.message,
         "type": payload.type,
-        "sentTo": payload.sentTo,
+        "sentTo": sent_to,
         "read": 0,
-        "total": payload.total,
+        "total": total,
         "dueDate": payload.dueDate,
         "acknowledge": payload.acknowledge,
         "sentLabel": f"{datetime.now(UTC).strftime('%d %b')}{due}",
+        "target": payload.target or scope,
+        "targetAstrologerId": astrologer_id,
+        "recipients": recipients,
     }
     notices.insert(0, item)
     await _set_setting_json(db, admin_id, "admin_notices", notices, action="create_notice")
+
+    # Best-effort in-app notification for astrologers who have a matching User account by phone.
+    phones = [a.phone for a in astrologers if a.phone]
+    if phones:
+        users = list((await db.execute(select(User).where(User.phone.in_(phones)))).scalars().all())
+        for user in users:
+            db.add(
+                AppNotification(
+                    user_id=user.id,
+                    title=f"{payload.type}: {payload.subject}",
+                    body=payload.message,
+                    category="notice",
+                    reference_type="admin_notice",
+                )
+            )
+        if users:
+            await db.commit()
+
     return item
+
+
+async def get_notice_acknowledgements(db: AsyncSession, notice_id: str) -> list[dict[str, Any]]:
+    notices = await _get_setting_json(db, "admin_notices", [])
+    for n in notices:
+        if n.get("id") == notice_id:
+            recipients = n.get("recipients")
+            return recipients if isinstance(recipients, list) else []
+    raise AppException(code="NOTICE_NOT_FOUND", message="Notice not found", status_code=404)
+
+
+async def remind_notice(
+    db: AsyncSession,
+    admin_id: str,
+    notice_id: str,
+    payload: AdminNoticeRemindRequest | None = None,
+) -> dict[str, Any]:
+    notices = await _get_setting_json(db, "admin_notices", [])
+    target_notice: dict[str, Any] | None = None
+    for n in notices:
+        if n.get("id") == notice_id:
+            target_notice = n
+            break
+    if not target_notice:
+        raise AppException(code="NOTICE_NOT_FOUND", message="Notice not found", status_code=404)
+
+    astro_id = payload.astrologer_id if payload else None
+    recipients = target_notice.get("recipients") or []
+    now_iso = datetime.now(UTC).isoformat()
+    reminded_ids: list[str] = []
+
+    for r in recipients:
+        if astro_id and r.get("astrologerId") != astro_id:
+            continue
+        if not astro_id and r.get("read"):
+            continue
+        r["remindedAt"] = now_iso
+        if r.get("astrologerId"):
+            reminded_ids.append(r["astrologerId"])
+
+    if astro_id and not reminded_ids:
+        reminded_ids.append(astro_id)
+
+    await _set_setting_json(db, admin_id, "admin_notices", notices, action="remind_notice")
+
+    # Send in-app notification to reminded astrologers if they have a matching User account.
+    valid_uuids: list[UUID] = []
+    for aid in reminded_ids:
+        try:
+            valid_uuids.append(UUID(aid))
+        except ValueError:
+            pass
+    if valid_uuids:
+        astros = list(
+            (await db.execute(select(Astrologer).where(Astrologer.id.in_(valid_uuids))))
+            .scalars()
+            .all()
+        )
+        phones = [a.phone for a in astros if a.phone]
+        if phones:
+            users = list(
+                (await db.execute(select(User).where(User.phone.in_(phones)))).scalars().all()
+            )
+            for user in users:
+                db.add(
+                    AppNotification(
+                        user_id=user.id,
+                        title=f"Reminder: {target_notice.get('subject', 'Notice')}",
+                        body=target_notice.get("message", ""),
+                        category="notice",
+                        reference_type="admin_notice",
+                    )
+                )
+            if users:
+                await db.commit()
+
+    return {"notice_id": notice_id, "reminded": len(reminded_ids)}
+
+
+async def list_astrologer_notices(db: AsyncSession, astrologer: Astrologer) -> list[dict[str, Any]]:
+    notices = await _get_setting_json(db, "admin_notices", [])
+    astro_id = str(astrologer.id)
+    result: list[dict[str, Any]] = []
+    for n in notices:
+        recipients = n.get("recipients")
+        if isinstance(recipients, list) and recipients:
+            match = next((r for r in recipients if r.get("astrologerId") == astro_id), None)
+            if not match:
+                continue
+            read = bool(match.get("read"))
+            acknowledged = match.get("acknowledged")
+        else:
+            target = (n.get("target") or "all").lower()
+            if target not in ("all", "online") and n.get("targetAstrologerId") != astro_id:
+                continue
+            read = False
+            acknowledged = None
+
+        result.append(
+            {
+                "id": n.get("id"),
+                "subject": n.get("subject"),
+                "message": n.get("message"),
+                "type": n.get("type"),
+                "dueDate": n.get("dueDate"),
+                "acknowledge": bool(n.get("acknowledge", True)),
+                "sentLabel": n.get("sentLabel"),
+                "read": read,
+                "acknowledged": acknowledged,
+            }
+        )
+    return result
+
+
+async def mark_astrologer_notice(
+    db: AsyncSession, astrologer: Astrologer, notice_id: str, acknowledge: bool = False
+) -> dict[str, Any]:
+    notices = await _get_setting_json(db, "admin_notices", [])
+    astro_id = str(astrologer.id)
+    now_dt = datetime.now(UTC)
+    now_label = now_dt.strftime("%d %b, %I:%M %p")
+
+    for n in notices:
+        if n.get("id") != notice_id:
+            continue
+        recipients = n.setdefault("recipients", [])
+        match = next((r for r in recipients if r.get("astrologerId") == astro_id), None)
+        if not match:
+            match = {
+                "astrologerId": astro_id,
+                "astrologerName": astrologer.name,
+                "read": False,
+                "readAt": None,
+                "acknowledged": None,
+                "remindedAt": None,
+            }
+            recipients.append(match)
+        match["read"] = True
+        if not match.get("readAt"):
+            match["readAt"] = now_dt.isoformat()
+        if acknowledge and not match.get("acknowledged"):
+            match["acknowledged"] = now_label
+        _sync_notice_counts(n)
+        await _set_setting_json(db, None, "admin_notices", notices, action="astrologer_notice_ack")
+        return {
+            "id": n.get("id"),
+            "read": True,
+            "acknowledged": match.get("acknowledged"),
+        }
+
+    raise AppException(code="NOTICE_NOT_FOUND", message="Notice not found", status_code=404)
 
 
 async def list_push_notifications(db: AsyncSession) -> list[dict[str, Any]]:

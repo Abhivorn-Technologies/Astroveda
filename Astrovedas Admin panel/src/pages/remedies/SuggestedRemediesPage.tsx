@@ -11,6 +11,7 @@ import { navigate } from '../../routes/router';
 import { db } from '../../services/db';
 import type { RemedySuggestion, SuggestionStatus } from '../../types';
 import { downloadCSV } from '../../utils/csv';
+import { formatINR } from '../../utils/format';
 import { useStore } from '../../utils/store';
 import { RemediesTabs } from './RemediesTabs';
 
@@ -24,12 +25,6 @@ const TONE: Record<SuggestionStatus, 'info' | 'success' | 'muted' | 'danger'> = 
   Expired: 'muted',
 };
 
-const TOP = [
-  { name: 'Acharya Ramesh', id: '10001', suggested: 64, ordered: 28, commission: '₹2,340' },
-  { name: 'Guruji Anand', id: '10004', suggested: 58, ordered: 21, commission: '₹1,610' },
-  { name: 'Sri Lakshmi', id: '10018', suggested: 41, ordered: 9, commission: '₹620' },
-];
-
 /** Figma: A42 Suggested remedies (tab "Suggested by astrologers") */
 export default function SuggestedRemediesPage() {
   const toast = useToast();
@@ -39,6 +34,31 @@ export default function SuggestedRemediesPage() {
   const [period, setPeriod] = useState('month');
   const [status, setStatus] = useState<StatusFilter>('all');
   const [astro, setAstro] = useState('all');
+
+  const orderedCount = suggestions.filter((s) => s.status === 'Ordered' || s.status === 'Accepted').length;
+  const waitingCount = suggestions.filter((s) => s.status === 'New').length;
+  const declinedOrExpiredCount = suggestions.filter((s) => s.status === 'Declined' || s.status === 'Expired').length;
+  const orderPct = suggestions.length ? Math.round((orderedCount / suggestions.length) * 100) : 0;
+
+  const topAstrologers = Object.values(
+    suggestions.reduce<Record<string, { id: string; name: string; suggested: number; ordered: number; commissionNum: number }>>((acc, s) => {
+      const entry = (acc[s.astrologerId] ??= {
+        id: s.astrologerId,
+        name: s.astrologerName,
+        suggested: 0,
+        ordered: 0,
+        commissionNum: 0,
+      });
+      entry.suggested += 1;
+      if (s.status === 'Ordered' || s.status === 'Accepted') entry.ordered += 1;
+      const numericCommission = Number(String(s.commission).replace(/[^\d.]/g, '')) || 0;
+      entry.commissionNum += numericCommission;
+      return acc;
+    }, {}),
+  )
+    .sort((a, b) => b.ordered - a.ordered || b.suggested - a.suggested)
+    .slice(0, 5)
+    .map((t) => ({ ...t, commission: formatINR(t.commissionNum) }));
 
   const astrologers = Array.from(new Set(suggestions.map((s) => s.astrologerName)));
   const rows = suggestions.filter(
@@ -90,10 +110,10 @@ export default function SuggestedRemediesPage() {
       <RemediesTabs current="/remedies/suggested" count={remedies.length} />
 
       <KpiRow cols={4}>
-        <KpiCard label="Suggested" value="612" hint="This month" />
-        <KpiCard label="Ordered" value="188" valueTone="success" hint="31% of suggestions" onClick={() => setStatus('Ordered')} />
-        <KpiCard label="Waiting for user" value="246" valueTone="warning" hint="Shown in “Suggested for you”" onClick={() => setStatus('New')} />
-        <KpiCard label="Declined or expired" value="178" hint="Expire after 7 days" />
+        <KpiCard label="Suggested" value={suggestions.length} hint="This month" />
+        <KpiCard label="Ordered" value={orderedCount} valueTone="success" hint={`${orderPct}% of suggestions`} onClick={() => setStatus('Ordered')} />
+        <KpiCard label="Waiting for user" value={waitingCount} valueTone="warning" hint="Shown in “Suggested for you”" onClick={() => setStatus('New')} />
+        <KpiCard label="Declined or expired" value={declinedOrExpiredCount} hint="Expire after 7 days" />
       </KpiRow>
 
       <div className="row-wrap">
@@ -147,15 +167,16 @@ export default function SuggestedRemediesPage() {
 
       <Card title="Top astrologers by remedy orders">
         <DataTable
-          rows={TOP}
+          rows={topAstrologers}
           rowKey={(t) => t.id}
           minWidth={640}
+          empty={{ title: 'No astrologer remedy orders yet', body: 'Top astrologers appear here once suggestions are recorded.' }}
           onRowClick={(t) => navigate(`/astrologers/${t.id}`)}
           columns={[
             { key: 'a', header: 'Astrologer', width: 320, render: (t) => <Who name={t.name} sub={`ID ${t.id}`} /> },
             { key: 's', header: 'Suggested', width: 140, align: 'right', render: (t) => t.suggested },
             { key: 'o', header: 'Ordered', width: 140, align: 'right', render: (t) => t.ordered },
-            { key: 'r', header: 'Order rate', width: 140, align: 'right', render: (t) => `${Math.round((t.ordered / t.suggested) * 100)}%` },
+            { key: 'r', header: 'Order rate', width: 140, align: 'right', render: (t) => `${t.suggested ? Math.round((t.ordered / t.suggested) * 100) : 0}%` },
             { key: 'c', header: 'Commission', align: 'right', render: (t) => <span className="t-strong">{t.commission}</span> },
           ]}
         />

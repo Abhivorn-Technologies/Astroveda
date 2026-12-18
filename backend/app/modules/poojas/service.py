@@ -17,6 +17,7 @@ from app.modules.poojas.schemas import (
     PoojaBookingOut,
     PoojaSlotOut,
 )
+from app.modules.videos.service import has_active_subscription
 from app.modules.wallet.service import credit_wallet, debit_wallet
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -166,6 +167,8 @@ async def create_pooja_booking(
     pooja = await get_pooja_detail(db, payload.pooja_id)
 
     pooja_fee = pooja.online_price
+    if pooja.premium_price is not None and await has_active_subscription(db, user_id):
+        pooja_fee = pooja.premium_price
     platform_fee, tax_pct = await _get_pooja_fee_config(db)
     taxes = ((pooja_fee + platform_fee) * tax_pct / Decimal(100)).quantize(Decimal("0.01"))
     total_amount = (pooja_fee + platform_fee + taxes).quantize(Decimal("0.01"))

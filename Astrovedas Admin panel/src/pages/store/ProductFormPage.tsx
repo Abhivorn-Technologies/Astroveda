@@ -12,7 +12,7 @@ import { storeApi } from '../../services/api';
 import { db } from '../../services/db';
 import type { Product } from '../../types';
 import { formatINR } from '../../utils/format';
-import { defaultVariant, discountPct, PRODUCT_CATEGORIES } from '../../utils/products';
+import { defaultVariant, discountPct } from '../../utils/products';
 import { useStore } from '../../utils/store';
 import type { Errors } from '../../utils/validation';
 import NotFoundPage from '../NotFoundPage';
@@ -40,7 +40,6 @@ export default function ProductFormPage() {
   const [name, setName] = useState(existing?.name ?? '');
   const [benefits, setBenefits] = useState(existing?.benefits ?? '');
   const [description, setDescription] = useState(existing?.description ?? '');
-  const [category, setCategory] = useState<string>(existing?.category ?? 'Rudraksha');
   const [delivery, setDelivery] = useState(existing?.delivery ?? DELIVERY[0]);
   const [sankalp, setSankalp] = useState(existing?.sankalp ?? false);
   const [visible, setVisible] = useState(existing?.visible ?? true);
@@ -55,7 +54,13 @@ export default function ProductFormPage() {
     })),
   );
   const [variantErrors, setVariantErrors] = useState<Record<number, string>>({});
-  const [images, setImages] = useState<Array<PickedFile | null>>(Array(6).fill(null));
+  const [images, setImages] = useState<Array<PickedFile | null>>(() => {
+    const slots: Array<PickedFile | null> = Array(6).fill(null);
+    (existing?.images ?? []).slice(0, 6).forEach((url, i) => {
+      slots[i] = { name: `image-${i + 1}`, size: 0, type: 'image/*', url };
+    });
+    return slots;
+  });
   const [errors, setErrors] = useState<Errors<Field>>({});
   const [saving, setSaving] = useState(false);
 
@@ -93,23 +98,34 @@ export default function ProductFormPage() {
       return;
     }
     setSaving(true);
-    const product: Product = {
-      id: existing?.id ?? `PR-${String(products.length + 1).padStart(2, '0')}`,
-      name: name.trim(),
-      sub: existing?.sub ?? (parsed.length > 1 ? `${parsed.length} variants` : parsed[0].size),
-      category,
-      variants: parsed,
-      bestseller,
-      visible,
-      benefits: benefits.trim(),
-      description: description.trim(),
-      delivery,
-      sankalp,
-    };
-    await storeApi.saveProduct(product);
-    setSaving(false);
-    toast.success(existing ? `${product.name} saved.` : `${product.name} added to the Store.`);
-    navigate('/store/products');
+    try {
+      const uploadedUrls = await Promise.all(
+        images
+          .filter((img): img is PickedFile => Boolean(img))
+          .map((img) => (img.file ? storeApi.uploadImage(img.file, 'products') : Promise.resolve(img.url))),
+      );
+      const product: Product = {
+        id: existing?.id ?? `PR-${String(products.length + 1).padStart(2, '0')}`,
+        name: name.trim(),
+        sub: existing?.sub ?? (parsed.length > 1 ? `${parsed.length} variants` : parsed[0].size),
+        category: existing?.category ?? 'General',
+        variants: parsed,
+        bestseller,
+        visible,
+        benefits: benefits.trim(),
+        description: description.trim(),
+        delivery,
+        sankalp,
+        images: uploadedUrls,
+      };
+      await storeApi.saveProduct(product);
+      toast.success(existing ? `${product.name} saved.` : `${product.name} added to the Store.`);
+      navigate('/store/products');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save product.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -117,7 +133,7 @@ export default function ProductFormPage() {
       <PageHeader
         back={{ label: 'Store products', to: '/store/products' }}
         title={existing ? 'Edit product' : 'Add product'}
-        subtitle={existing ? `${existing.name} · shown in Store → ${existing.category}.` : 'New products appear in the Store once saved and shown.'}
+        subtitle={existing ? `${existing.name} · shown in Store.` : 'New products appear in the Store once saved and shown.'}
         actions={
           <>
             <Button onClick={() => navigate('/store/products')}>Cancel</Button>
@@ -134,10 +150,7 @@ export default function ProductFormPage() {
             <TextField label="Name" value={name} onChange={(v) => { setName(v); setErrors((x) => ({ ...x, name: undefined })); }} placeholder="5 Mukhi Rudraksha mala" error={errors.name} />
             <TextField label="Benefits line" value={benefits} onChange={(v) => { setBenefits(v); setErrors((x) => ({ ...x, benefits: undefined })); }} placeholder="Calms the mind, supports focus and health" maxLength={70} error={errors.benefits} />
             <TextAreaField label="Description" value={description} onChange={(v) => { setDescription(v); setErrors((x) => ({ ...x, description: undefined })); }} rows={3} counter={400} error={errors.description} />
-            <div className="form-grid">
-              <SelectField label="Category" value={category} onChange={setCategory} options={[...PRODUCT_CATEGORIES]} />
-              <SelectField label="Delivery" value={delivery} onChange={setDelivery} options={DELIVERY} />
-            </div>
+            <SelectField label="Delivery" value={delivery} onChange={setDelivery} options={DELIVERY} />
             <SettingRow title="Personalised sankalp" hint="Pandit says the buyer’s name and gotra while energising" checked={sankalp} onChange={setSankalp} />
           </Card>
 
@@ -159,7 +172,7 @@ export default function ProductFormPage() {
               columns={[
                 {
                   key: 's',
-                  header: category === 'Rudraksha' ? 'Bead size' : 'Variant',
+                  header: 'Variant',
                   width: 170,
                   render: (v) => (
                     <TextField aria-label="Variant name" value={v.size} onChange={(x) => update(v.key, { size: x })} placeholder="8 mm (default)" error={variantErrors[v.key] || undefined} />

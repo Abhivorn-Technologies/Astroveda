@@ -1,4 +1,5 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+const rawApiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+const API_BASE = rawApiBase.endsWith('/api/v1') ? rawApiBase.slice(0, -'/api/v1'.length) : rawApiBase;
 
 let accessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
@@ -127,6 +128,11 @@ export const http = {
     apiRequest<T>(path, {
       method: 'PATCH',
       body: body !== undefined ? JSON.stringify(body) : undefined,
+    }),
+  upload: <T>(path: string, formData: FormData) =>
+    apiRequest<T>(path, {
+      method: 'POST',
+      body: formData,
     }),
   del: <T>(path: string) => apiRequest<T>(path, { method: 'DELETE' }),
 };

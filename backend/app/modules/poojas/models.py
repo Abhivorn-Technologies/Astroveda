@@ -23,6 +23,7 @@ class PoojaItem(Base, UUIDMixin, TimestampMixin):
     preparation_checklist: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     online_price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     offline_price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    premium_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=60)
     max_slots_per_time: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
     available_slots: Mapped[list[str]] = mapped_column(

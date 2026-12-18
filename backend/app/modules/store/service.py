@@ -48,7 +48,7 @@ def to_product_out(product: StoreProduct) -> StoreProductOut:
         description=product.description,
         benefits=product.benefits,
         images=product.images,
-        variants=product.variants,
+        variants=[v["size"] if isinstance(v, dict) and "size" in v else str(v) for v in (product.variants or [])],
         mrp=mrp,
         selling_price=selling_price,
         discount_percent=compute_discount_percent(mrp, selling_price),

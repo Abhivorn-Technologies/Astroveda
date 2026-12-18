@@ -25,6 +25,7 @@ import type {
   Transaction,
   Video,
 } from '../types';
+import { matchPath } from '../routes/router';
 import { createStore } from '../utils/store';
 import { db } from './db';
 import { http } from './http';
@@ -181,7 +182,7 @@ const mapCategory = (c: Record<string, any>): Category => {
     modes: ['Chat', 'Call'],
     duration: Math.round(Number(c.duration_seconds ?? 360) / 60),
     price: Number(c.price ?? 200),
-    premiumPrice: Math.round(Number(c.price ?? 200) * 0.95),
+    premiumPrice: c.premium_price != null ? Number(c.premium_price) : null,
     astrologers: 0,
     booked: 0,
     visible: Boolean(c.is_active),
@@ -195,6 +196,7 @@ const mapPoojaToRemedy = (p: Record<string, any>): Remedy => ({
   mode: 'Both',
   duration: `${p.duration_minutes ?? 60} mins`,
   price: Number(p.online_price ?? 1100),
+  premiumPrice: p.premium_price != null ? Number(p.premium_price) : null,
   commission: 0,
   ordered: Number(p.booking_count ?? 0),
   visible: Boolean(p.is_active),
@@ -246,12 +248,20 @@ const mapProduct = (p: Record<string, any>): Product => ({
   sub: p.sku || '',
   category: p.category || 'Store',
   variants: (Array.isArray(p.variants) && p.variants.length > 0 ? p.variants : ['Standard']).map(
-    (v: string) => ({
-      size: v,
-      mrp: Number(p.mrp ?? 0),
-      price: Number(p.selling_price ?? 0),
-      stock: Number(p.stock ?? 0),
-    }),
+    (v: string | Record<string, any>) =>
+      typeof v === 'object' && v !== null
+        ? {
+            size: String(v.size || 'Standard'),
+            mrp: Number(v.mrp ?? p.mrp ?? 0),
+            price: Number(v.price ?? p.selling_price ?? 0),
+            stock: Number(v.stock ?? 0),
+          }
+        : {
+            size: v,
+            mrp: Number(p.mrp ?? 0),
+            price: Number(p.selling_price ?? 0),
+            stock: Number(p.stock ?? 0),
+          },
   ),
   bestseller: Boolean(p.is_bestseller),
   visible: Boolean(p.is_active),
@@ -259,6 +269,9 @@ const mapProduct = (p: Record<string, any>): Product => ({
   description: p.description || '',
   delivery: '3–5 business days',
   sankalp: false,
+  images: Array.isArray(p.images)
+    ? p.images.filter((u: unknown): u is string => typeof u === 'string' && u.length > 0)
+    : [],
 });
 
 const mapOrder = (o: Record<string, any>): StoreOrder => {
@@ -296,18 +309,20 @@ const mapOrder = (o: Record<string, any>): StoreOrder => {
     address: [addr.address, addr.city, addr.state, addr.pin_code].filter(Boolean).join(', ') || '—',
     payment: `${o.payment_method || 'UPI'} · ${o.payment_status || 'paid'}`,
     placed: fmtDate(o.created_at),
+    createdAt: o.created_at || undefined,
     courier: o.courier_name || undefined,
     tracking: o.tracking_number || undefined,
   };
 };
 
 const mapCoupon = (c: Record<string, any>): Coupon => ({
+  id: c.id ? String(c.id) : undefined,
   code: c.code,
-  usedOn: 'Store',
+  usedOn: (c.used_on as Coupon['usedOn']) || 'Store',
   off: c.discount_type === 'percent' ? `${c.discount_value}%` : `₹${c.discount_value}`,
   minOrder: Number(c.min_order_amount ?? 0),
-  used: 0,
-  limit: null,
+  used: Number(c.used_count ?? 0),
+  limit: c.usage_limit !== null && c.usage_limit !== undefined ? Number(c.usage_limit) : null,
   validTill: c.expires_at ? fmtDate(c.expires_at) : 'No expiry',
   live: Boolean(c.is_active),
 });
@@ -382,156 +397,272 @@ const mapTicket = (t: Record<string, any>): SupportIssue => ({
   status: t.status === 'resolved' || t.status === 'closed' ? 'Resolved' : t.status === 'in_progress' ? 'In progress' : 'Open',
 });
 
-let hydrated = false;
+export type ResourceKey =
+  | 'navCounts'
+  | 'users'
+  | 'astrologers'
+  | 'liveSessions'
+  | 'sessionHistory'
+  | 'categories'
+  | 'remedies'
+  | 'poojaOrders'
+  | 'products'
+  | 'storeOrders'
+  | 'coupons'
+  | 'videos'
+  | 'banners'
+  | 'transactions'
+  | 'subscriptions'
+  | 'support'
+  | 'approvals'
+  | 'settlements'
+  | 'pandits'
+  | 'offers'
+  | 'offersSummary'
+  | 'horoscope'
+  | 'notices'
+  | 'pushes'
+  | 'subscriptionPlans';
 
-function messageForProgress(pct: number): string {
-  if (pct < 30) return 'Loading users and astrologer profiles';
-  if (pct < 70) return DEFAULT_MESSAGE;
-  if (pct < 95) return 'Syncing orders, settlements and catalogue';
-  return 'Preparing your dashboard…';
+const LOADERS: Record<ResourceKey, () => Promise<void>> = {
+  async navCounts() {
+    const res = await http.get<{ live?: number; approvals?: number; pooja?: number; store?: number; support?: number }>(
+      '/api/v1/admin/nav-counts',
+    );
+    if (res) {
+      db.navCounts.set(() => ({
+        live: Number(res.live ?? 0),
+        approvals: Number(res.approvals ?? 0),
+        pooja: Number(res.pooja ?? 0),
+        store: Number(res.store ?? 0),
+        support: Number(res.support ?? 0),
+      }));
+    }
+  },
+  async users() {
+    const res = await http.get<PaginatedDto<Record<string, any>>>('/api/v1/admin/users?page=1&page_size=100');
+    if (res?.items) db.users.set(() => res.items.map(mapUser));
+  },
+  async astrologers() {
+    const res = await http.get<PaginatedDto<Record<string, any>>>('/api/v1/admin/astrologers?page=1&page_size=100');
+    if (res?.items) db.astrologers.set(() => res.items.map(mapAstrologer));
+  },
+  async liveSessions() {
+    const res = await http.get<Record<string, any>[]>('/api/v1/admin/sessions/live');
+    if (res) db.liveSessions.set(() => res.map(mapLiveSession));
+  },
+  async sessionHistory() {
+    const res = await http.get<Record<string, any>[]>('/api/v1/admin/sessions/history');
+    if (res) db.sessionHistory.set(() => res.map(mapSessionHistory));
+  },
+  async categories() {
+    const res = await http.get<Record<string, any>[]>('/api/v1/admin/categories');
+    if (res) db.categories.set(() => res.map(mapCategory));
+  },
+  async remedies() {
+    const res = await http.get<Record<string, any>[]>('/api/v1/admin/poojas');
+    if (res) db.remedies.set(() => res.map(mapPoojaToRemedy));
+  },
+  async poojaOrders() {
+    const res = await http.get<PaginatedDto<Record<string, any>>>('/api/v1/admin/pooja-bookings?page=1&page_size=100');
+    if (res?.items) db.poojaOrders.set(() => res.items.map(mapPoojaBooking));
+  },
+  async products() {
+    const res = await http.get<PaginatedDto<Record<string, any>>>('/api/v1/admin/products?page=1&page_size=100');
+    if (res?.items) db.products.set(() => res.items.map(mapProduct));
+  },
+  async storeOrders() {
+    const res = await http.get<PaginatedDto<Record<string, any>>>('/api/v1/admin/orders?page=1&page_size=100');
+    if (res?.items) db.storeOrders.set(() => res.items.map(mapOrder));
+  },
+  async coupons() {
+    const res = await http.get<Record<string, any>[]>('/api/v1/admin/coupons');
+    if (res) db.coupons.set(() => res.map(mapCoupon));
+  },
+  async videos() {
+    const res = await http.get<Record<string, any>[]>('/api/v1/admin/videos');
+    if (res) db.videos.set(() => res.map(mapVideo));
+  },
+  async banners() {
+    const res = await http.get<Record<string, any>[]>('/api/v1/admin/banners');
+    if (res) db.banners.set(() => res.map(mapBanner));
+  },
+  async transactions() {
+    const res = await http.get<Record<string, any>[]>('/api/v1/admin/transactions');
+    if (res) db.transactions.set(() => res.map(mapTransaction));
+  },
+  async subscriptions() {
+    const res = await http.get<Record<string, any>[]>('/api/v1/admin/subscriptions');
+    if (res) db.premium.set(() => res.map(mapSubscription));
+  },
+  async support() {
+    const res = await http.get<{ items?: Record<string, any>[] }>('/api/v1/admin/support/tickets?page=1&page_size=100');
+    if (res?.items) db.support.set(() => res.items!.map(mapTicket));
+  },
+  async approvals() {
+    const res = await http.get<{
+      number_changes: NumberChangeRequest[];
+      deletions: DeletionRequest[];
+      bank_changes: BankChangeRequest[];
+    }>('/api/v1/admin/approvals');
+    if (res) {
+      db.numberChanges.set(() => res.number_changes || []);
+      db.deletions.set(() => res.deletions || []);
+      db.bankChanges.set(() => res.bank_changes || []);
+    }
+  },
+  async settlements() {
+    const res = await http.get<{ pending: Settlement[]; history: SettlementHistoryRow[] }>('/api/v1/admin/settlements');
+    if (res) {
+      db.settlements.set(() => res.pending || []);
+      db.settlementHistory.set(() => res.history || []);
+    }
+  },
+  async pandits() {
+    const res = await http.get<Pandit[]>('/api/v1/admin/pandits');
+    if (res && res.length > 0) db.pandits.set(() => res);
+  },
+  async offers() {
+    const res = await http.get<AstrologerOffer[]>('/api/v1/admin/offers');
+    if (res) db.offers.set(() => res);
+  },
+  async offersSummary() {
+    const res = await http.get<Record<string, any>>('/api/v1/admin/offers/summary');
+    if (res) {
+      db.offersSummary.set(() => ({
+        astrologersUsingOffers: Number(res.astrologers_using_offers ?? 0),
+        totalAstrologers: Number(res.total_astrologers ?? 0),
+        monthlyCouponDiscount: Number(res.monthly_coupon_discount ?? 0),
+        monthlyDiscountOrders: Number(res.monthly_discount_orders ?? 0),
+        monthLabel: String(res.month_label || new Date().toLocaleDateString('en-IN', { month: 'short' })),
+      }));
+    }
+  },
+  async horoscope() {
+    const res = await http.get<HoroscopeEntry[]>('/api/v1/admin/horoscope');
+    if (res && res.length > 0) db.horoscope.set(() => res);
+  },
+  async notices() {
+    const res = await http.get<Notice[]>('/api/v1/admin/notices');
+    if (res) db.notices.set(() => res);
+  },
+  async pushes() {
+    const res = await http.get<PushNotification[]>('/api/v1/admin/push-notifications');
+    if (res) db.pushes.set(() => res);
+  },
+  async subscriptionPlans() {
+    const res = await http.get<Record<string, any>[]>('/api/v1/admin/subscription-plans');
+    if (res && res.length > 0) {
+      const monthly = res.find((p) => p.billing_cycle === 'monthly');
+      const yearly = res.find((p) => p.billing_cycle === 'yearly');
+      db.premiumPlans.set((prev) => ({
+        yearly: yearly ? Number(yearly.price) : prev.yearly,
+        monthly: monthly ? Number(monthly.price) : prev.monthly,
+        discount: yearly ? Number(yearly.category_discount_percent) : monthly ? Number(monthly.category_discount_percent) : prev.discount,
+        commission: yearly ? Number(yearly.referral_commission_percent) : monthly ? Number(monthly.referral_commission_percent) : prev.commission,
+      }));
+    }
+  },
+};
+
+const ROUTE_RESOURCES: Array<[string, ResourceKey[]]> = [
+  ['/', ['liveSessions', 'astrologers', 'navCounts']],
+  ['/live-sessions', ['liveSessions']],
+  ['/live-sessions/history', ['sessionHistory']],
+  ['/users', ['users']],
+  ['/users/:id', ['users', 'sessionHistory', 'transactions', 'storeOrders', 'poojaOrders', 'subscriptions']],
+  ['/astrologers', ['astrologers']],
+  ['/astrologers/new', ['astrologers']],
+  ['/astrologers/:id', ['astrologers', 'sessionHistory', 'subscriptions', 'settlements', 'notices']],
+  ['/astrologers/:id/edit', ['astrologers']],
+  ['/approvals', ['approvals']],
+  ['/settlements', ['settlements']],
+  ['/settlements/history', ['settlements']],
+  ['/payments', ['transactions', 'users']],
+  ['/premium', ['subscriptions', 'subscriptionPlans', 'astrologers', 'videos']],
+  ['/categories', ['categories', 'subscriptionPlans']],
+  ['/categories/new', ['categories']],
+  ['/categories/:id/edit', ['categories']],
+  ['/remedies', ['remedies']],
+  ['/remedies/suggested', ['remedies']],
+  ['/remedies/orders', ['remedies']],
+  ['/remedies/new', ['remedies']],
+  ['/remedies/:id/edit', ['remedies']],
+  ['/pooja-orders', ['poojaOrders', 'pandits']],
+  ['/pooja-orders/pandits', ['pandits']],
+  ['/pooja-orders/:id', ['poojaOrders', 'pandits']],
+  ['/store/orders', ['storeOrders']],
+  ['/store/orders/:id', ['storeOrders']],
+  ['/store/products', ['products', 'storeOrders']],
+  ['/store/products/new', ['products']],
+  ['/store/products/:id/edit', ['products']],
+  ['/offers', ['offers', 'offersSummary', 'coupons']],
+  ['/content/videos', ['videos']],
+  ['/content/partner-videos', ['videos']],
+  ['/content/banners', ['banners']],
+  ['/content/horoscope', ['horoscope']],
+  ['/content/upload', ['videos']],
+  ['/content/videos/:id/edit', ['videos']],
+  ['/notices', ['notices', 'astrologers']],
+  ['/notices/push', ['pushes']],
+  ['/support', ['support']],
+  ['/settings', []],
+];
+
+const loadedResources = new Set<ResourceKey>();
+const inFlight = new Map<ResourceKey, Promise<void>>();
+
+export function isResourceLoaded(key: ResourceKey): boolean {
+  return loadedResources.has(key);
 }
 
-export async function hydrateAllStores(force = false): Promise<void> {
-  if (hydrated && !force) return;
-  hydrated = true;
+export function resourcesForRoute(pathname: string): ResourceKey[] {
+  for (const [pattern, keys] of ROUTE_RESOURCES) {
+    if (matchPath(pattern, pathname)) return keys;
+  }
+  return [];
+}
 
+export async function ensureLoaded(keys: ResourceKey[], force = false): Promise<void> {
+  const unique = Array.from(new Set(keys));
+  const tasks = unique.map((key) => {
+    if (!force && loadedResources.has(key)) return Promise.resolve();
+    const existing = inFlight.get(key);
+    if (existing) return existing;
+
+    const promise = LOADERS[key]()
+      .then(() => {
+        loadedResources.add(key);
+      })
+      .catch((err) => {
+        console.error(`[hydrate] Failed to load "${key}":`, err);
+      })
+      .finally(() => {
+        inFlight.delete(key);
+      });
+
+    inFlight.set(key, promise);
+    return promise;
+  });
+
+  await Promise.all(tasks);
+}
+
+export async function ensureRouteData(pathname: string, force = false): Promise<void> {
+  const keys = resourcesForRoute(pathname);
+  if (keys.length === 0) return;
+  await ensureLoaded(keys, force);
+}
+
+export async function initSessionHydration(pathname: string): Promise<void> {
+  const keys: ResourceKey[] = ['navCounts', ...resourcesForRoute(pathname)];
   hydrationStore.set(() => ({
     status: 'loading',
-    progress: 8,
-    message: 'Loading users and astrologer profiles',
+    progress: 25,
+    message: DEFAULT_MESSAGE,
   }));
 
-  const requests = [
-    http.get<PaginatedDto<Record<string, any>>>('/api/v1/admin/users?page=1&page_size=100'),
-    http.get<PaginatedDto<Record<string, any>>>('/api/v1/admin/astrologers?page=1&page_size=100'),
-    http.get<Record<string, any>[]>('/api/v1/admin/sessions/live'),
-    http.get<Record<string, any>[]>('/api/v1/admin/sessions/history'),
-    http.get<Record<string, any>[]>('/api/v1/admin/categories'),
-    http.get<Record<string, any>[]>('/api/v1/admin/poojas'),
-    http.get<PaginatedDto<Record<string, any>>>('/api/v1/admin/pooja-bookings?page=1&page_size=100'),
-    http.get<PaginatedDto<Record<string, any>>>('/api/v1/admin/products?page=1&page_size=100'),
-    http.get<PaginatedDto<Record<string, any>>>('/api/v1/admin/orders?page=1&page_size=100'),
-    http.get<Record<string, any>[]>('/api/v1/admin/coupons'),
-    http.get<Record<string, any>[]>('/api/v1/admin/videos'),
-    http.get<Record<string, any>[]>('/api/v1/admin/banners'),
-    http.get<Record<string, any>[]>('/api/v1/admin/transactions'),
-    http.get<Record<string, any>[]>('/api/v1/admin/subscriptions'),
-    http.get<{ items?: Record<string, any>[] }>('/api/v1/admin/support/tickets?page=1&page_size=100'),
-    http.get<{ number_changes: NumberChangeRequest[]; deletions: DeletionRequest[]; bank_changes: BankChangeRequest[] }>('/api/v1/admin/approvals'),
-    http.get<{ pending: Settlement[]; history: SettlementHistoryRow[] }>('/api/v1/admin/settlements'),
-    http.get<Pandit[]>('/api/v1/admin/pandits'),
-    http.get<AstrologerOffer[]>('/api/v1/admin/offers'),
-    http.get<HoroscopeEntry[]>('/api/v1/admin/horoscope'),
-    http.get<Notice[]>('/api/v1/admin/notices'),
-    http.get<PushNotification[]>('/api/v1/admin/push-notifications'),
-    http.get<Record<string, any>[]>('/api/v1/admin/subscription-plans'),
-  ];
-
-  let settled = 0;
-  const total = requests.length;
-  const tracked = requests.map((req) =>
-    req.finally(() => {
-      settled += 1;
-      const pct = Math.min(96, Math.max(8, Math.round((settled / total) * 96)));
-      hydrationStore.set(() => ({
-        status: 'loading',
-        progress: pct,
-        message: messageForProgress(pct),
-      }));
-    }),
-  );
-
-  const results = await Promise.allSettled(tracked);
-
-  const val = <T>(idx: number): T | null => {
-    const r = results[idx];
-    return r && r.status === 'fulfilled' ? (r.value as T) : null;
-  };
-
-  const usersRes = val<PaginatedDto<Record<string, any>>>(0);
-  if (usersRes) db.users.set(() => usersRes.items.map(mapUser));
-
-  const astrosRes = val<PaginatedDto<Record<string, any>>>(1);
-  if (astrosRes) db.astrologers.set(() => astrosRes.items.map(mapAstrologer));
-
-  const liveRes = val<Record<string, any>[]>(2);
-  if (liveRes) db.liveSessions.set(() => liveRes.map(mapLiveSession));
-
-  const histRes = val<Record<string, any>[]>(3);
-  if (histRes) db.sessionHistory.set(() => histRes.map(mapSessionHistory));
-
-  const catsRes = val<Record<string, any>[]>(4);
-  if (catsRes) db.categories.set(() => catsRes.map(mapCategory));
-
-  const poojasRes = val<Record<string, any>[]>(5);
-  if (poojasRes) db.remedies.set(() => poojasRes.map(mapPoojaToRemedy));
-
-  const bookingsRes = val<PaginatedDto<Record<string, any>>>(6);
-  if (bookingsRes) db.poojaOrders.set(() => bookingsRes.items.map(mapPoojaBooking));
-
-  const prodsRes = val<PaginatedDto<Record<string, any>>>(7);
-  if (prodsRes) db.products.set(() => prodsRes.items.map(mapProduct));
-
-  const ordersRes = val<PaginatedDto<Record<string, any>>>(8);
-  if (ordersRes) db.storeOrders.set(() => ordersRes.items.map(mapOrder));
-
-  const couponsRes = val<Record<string, any>[]>(9);
-  if (couponsRes) db.coupons.set(() => couponsRes.map(mapCoupon));
-
-  const videosRes = val<Record<string, any>[]>(10);
-  if (videosRes) db.videos.set(() => videosRes.map(mapVideo));
-
-  const bannersRes = val<Record<string, any>[]>(11);
-  if (bannersRes) db.banners.set(() => bannersRes.map(mapBanner));
-
-  const txnsRes = val<Record<string, any>[]>(12);
-  if (txnsRes) db.transactions.set(() => txnsRes.map(mapTransaction));
-
-  const subsRes = val<Record<string, any>[]>(13);
-  if (subsRes) db.premium.set(() => subsRes.map(mapSubscription));
-
-  const ticketsRes = val<{ items?: Record<string, any>[] }>(14);
-  if (ticketsRes?.items) db.support.set(() => ticketsRes.items!.map(mapTicket));
-
-  const approvalsRes = val<{ number_changes: NumberChangeRequest[]; deletions: DeletionRequest[]; bank_changes: BankChangeRequest[] }>(15);
-  if (approvalsRes) {
-    db.numberChanges.set(() => approvalsRes.number_changes || []);
-    db.deletions.set(() => approvalsRes.deletions || []);
-    db.bankChanges.set(() => approvalsRes.bank_changes || []);
-  }
-
-  const settlementsRes = val<{ pending: Settlement[]; history: SettlementHistoryRow[] }>(16);
-  if (settlementsRes) {
-    db.settlements.set(() => settlementsRes.pending || []);
-    db.settlementHistory.set(() => settlementsRes.history || []);
-  }
-
-  const panditsRes = val<Pandit[]>(17);
-  if (panditsRes && panditsRes.length > 0) db.pandits.set(() => panditsRes);
-
-  const offersRes = val<AstrologerOffer[]>(18);
-  if (offersRes && offersRes.length > 0) db.offers.set(() => offersRes);
-
-  const horoscopeRes = val<HoroscopeEntry[]>(19);
-  if (horoscopeRes && horoscopeRes.length > 0) db.horoscope.set(() => horoscopeRes);
-
-  const noticesRes = val<Notice[]>(20);
-  if (noticesRes) db.notices.set(() => noticesRes);
-
-  const pushesRes = val<PushNotification[]>(21);
-  if (pushesRes) db.pushes.set(() => pushesRes);
-
-  const plansRes = val<Record<string, any>[]>(22);
-  if (plansRes && plansRes.length > 0) {
-    const monthly = plansRes.find((p) => p.billing_cycle === 'monthly');
-    const yearly = plansRes.find((p) => p.billing_cycle === 'yearly');
-    db.premiumPlans.set((prev) => ({
-      yearly: yearly ? Number(yearly.price) : prev.yearly,
-      monthly: monthly ? Number(monthly.price) : prev.monthly,
-      discount: yearly ? Number(yearly.category_discount_percent) : monthly ? Number(monthly.category_discount_percent) : prev.discount,
-      commission: yearly ? Number(yearly.referral_commission_percent) : monthly ? Number(monthly.referral_commission_percent) : prev.commission,
-    }));
-  }
+  await ensureLoaded(keys);
 
   hydrationStore.set(() => ({
     status: 'ready',
@@ -541,7 +672,9 @@ export async function hydrateAllStores(force = false): Promise<void> {
 }
 
 export function resetHydration(): void {
-  hydrated = false;
+  loadedResources.clear();
+  inFlight.clear();
+
   hydrationStore.set(() => ({
     status: 'idle',
     progress: 0,

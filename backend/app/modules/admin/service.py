@@ -83,8 +83,14 @@ async def authenticate_admin(
     client_ip: str | None = None,
     user_agent: str | None = None,
 ) -> tuple[AdminUser, str, str]:
-    result = await db.execute(select(AdminUser).where(AdminUser.email == email.lower().strip()))
-    admin = result.scalar_one_or_none()
+    normalized_email = email.lower().strip()
+    env_email = (settings.SUPER_ADMIN_EMAIL or "").lower().strip()
+    env_password = settings.SUPER_ADMIN_PASSWORD or ""
+    if env_email and env_password and normalized_email == env_email and hmac.compare_digest(password, env_password):
+        admin = await ensure_env_super_admin(db)
+    else:
+        result = await db.execute(select(AdminUser).where(AdminUser.email == normalized_email))
+        admin = result.scalar_one_or_none()
     if not admin or not verify_password(password, admin.password_hash):
         raise AppException(code="INVALID_CREDENTIALS", message="Invalid email or password", status_code=401)
     if not admin.is_active:
@@ -217,6 +223,45 @@ async def create_admin_user(
     db.add(admin)
     await db.commit()
     await db.refresh(admin)
+    return admin
+
+
+async def ensure_env_super_admin(db: AsyncSession) -> AdminUser | None:
+    """Sync the optional env-configured super_admin account into admin_users."""
+    email = (settings.SUPER_ADMIN_EMAIL or "").lower().strip()
+    password = settings.SUPER_ADMIN_PASSWORD or ""
+    if not email or not password:
+        return None
+
+    full_name = (settings.SUPER_ADMIN_FULL_NAME or "Super Admin").strip()
+    result = await db.execute(select(AdminUser).where(AdminUser.email == email))
+    admin = result.scalar_one_or_none()
+    if admin is None:
+        admin = AdminUser(
+            email=email,
+            full_name=full_name,
+            password_hash=hash_password(password),
+            role="super_admin",
+            is_active=True,
+        )
+        db.add(admin)
+        await db.commit()
+        await db.refresh(admin)
+        return admin
+
+    changed = False
+    if admin.role != "super_admin":
+        admin.role = "super_admin"
+        changed = True
+    if not admin.is_active:
+        admin.is_active = True
+        changed = True
+    if not verify_password(password, admin.password_hash):
+        admin.password_hash = hash_password(password)
+        changed = True
+    if changed:
+        await db.commit()
+        await db.refresh(admin)
     return admin
 
 
@@ -512,6 +557,7 @@ async def create_category(
         topics=payload.topics,
         duration_seconds=payload.duration_seconds,
         price=payload.price,
+        premium_price=payload.premium_price,
         disclaimer=payload.disclaimer,
         display_order=payload.display_order,
         is_active=payload.is_active,
@@ -545,7 +591,7 @@ async def update_category(
 
     updates = payload.model_dump(exclude_unset=True)
     before = {
-        k: float(getattr(cat, k)) if k == "price" else getattr(cat, k)
+        k: float(getattr(cat, k)) if k in ("price", "premium_price") and getattr(cat, k) is not None else getattr(cat, k)
         for k in updates
     }
     for k, v in updates.items():
@@ -644,7 +690,7 @@ async def create_product_admin(
         description=payload.description,
         benefits=payload.benefits,
         images=payload.images,
-        variants=payload.variants,
+        variants=[v.model_dump() if hasattr(v, "model_dump") else v for v in payload.variants],
         mrp=payload.mrp,
         selling_price=payload.selling_price,
         stock=payload.stock,
@@ -701,9 +747,60 @@ async def update_product_admin(
     return product
 
 
+async def _get_coupon_meta(db: AsyncSession) -> dict[str, dict[str, Any]]:
+    row = (
+        await db.execute(select(SystemSetting).where(SystemSetting.key == "admin_coupon_meta"))
+    ).scalar_one_or_none()
+    if not row or not isinstance(row.value, dict):
+        return {}
+    return row.value
+
+
+async def _save_coupon_meta(db: AsyncSession, meta: dict[str, dict[str, Any]], admin_id: str) -> None:
+    row = (
+        await db.execute(select(SystemSetting).where(SystemSetting.key == "admin_coupon_meta"))
+    ).scalar_one_or_none()
+    if row:
+        row.value = dict(meta)
+    else:
+        db.add(
+            SystemSetting(
+                key="admin_coupon_meta",
+                value=dict(meta),
+                description="Extended coupon metadata (used_on, usage_limit, per_user_limit, starts_at)",
+            )
+        )
+
+
+def _apply_coupon_meta(coupon: Coupon, meta: dict[str, Any] | None) -> None:
+    info = meta or {}
+    setattr(coupon, "used_on", info.get("used_on", "Store"))
+    setattr(coupon, "usage_limit", info.get("usage_limit"))
+    setattr(coupon, "per_user_limit", info.get("per_user_limit"))
+    setattr(coupon, "starts_at", info.get("starts_at"))
+
+
 async def list_coupons_admin(db: AsyncSession) -> list[Coupon]:
     result = await db.execute(select(Coupon).order_by(Coupon.created_at.desc()))
-    return list(result.scalars().all())
+    coupons = list(result.scalars().all())
+    usage_rows = (
+        await db.execute(
+            select(func.upper(StoreOrder.coupon_code), func.count())
+            .where(
+                StoreOrder.coupon_code.is_not(None),
+                StoreOrder.payment_status != "failed",
+                StoreOrder.status != "cancelled",
+            )
+            .group_by(func.upper(StoreOrder.coupon_code))
+        )
+    ).all()
+    usage_map = {code: int(cnt) for code, cnt in usage_rows if code}
+    meta_map = await _get_coupon_meta(db)
+    for coupon in coupons:
+        key = coupon.code.upper()
+        setattr(coupon, "used_count", usage_map.get(key, 0))
+        _apply_coupon_meta(coupon, meta_map.get(key))
+    return coupons
 
 
 async def create_coupon_admin(
@@ -727,6 +824,17 @@ async def create_coupon_admin(
     )
     db.add(coupon)
     await db.flush()
+
+    meta_map = dict(await _get_coupon_meta(db))
+    entry = {
+        "used_on": payload.used_on,
+        "usage_limit": payload.usage_limit,
+        "per_user_limit": payload.per_user_limit,
+        "starts_at": payload.starts_at,
+    }
+    meta_map[code] = entry
+    await _save_coupon_meta(db, meta_map, admin_id)
+
     db.add(
         AdminAuditLog(
             admin_id=UUID(admin_id),
@@ -739,6 +847,7 @@ async def create_coupon_admin(
     )
     await db.commit()
     await db.refresh(coupon)
+    _apply_coupon_meta(coupon, entry)
     return coupon
 
 
@@ -1033,6 +1142,7 @@ async def create_pooja_admin(
         preparation_checklist=payload.preparation_checklist,
         online_price=payload.online_price,
         offline_price=payload.offline_price,
+        premium_price=payload.premium_price,
         duration_minutes=payload.duration_minutes,
         max_slots_per_time=payload.max_slots_per_time,
         available_slots=payload.available_slots,

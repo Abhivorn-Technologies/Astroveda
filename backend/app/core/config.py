@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     ADMIN_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     ADMIN_INACTIVITY_TIMEOUT_MINUTES: int = 30
+    SUPER_ADMIN_EMAIL: str | None = None
+    SUPER_ADMIN_PASSWORD: str | None = None
+    SUPER_ADMIN_FULL_NAME: str = "Super Admin"
     COOKIE_SECURE: bool = True
     COOKIE_HTTPONLY: bool = True
     COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
@@ -63,6 +66,17 @@ class Settings(BaseSettings):
     RAZORPAY_KEY_SECRET: str | None = None
     RAZORPAY_WEBHOOK_SECRET: str | None = None
 
+    # File Storage ("local" | "s3")
+    STORAGE_PROVIDER: Literal["local", "s3"] = "local"
+    LOCAL_UPLOAD_DIR: str = "uploads"
+    BACKEND_PUBLIC_URL: str | None = None
+    S3_BUCKET: str | None = None
+    S3_REGION: str = "ap-south-1"
+    S3_ACCESS_KEY_ID: str | None = None
+    S3_SECRET_ACCESS_KEY: str | None = None
+    S3_ENDPOINT_URL: str | None = None
+    S3_PUBLIC_BASE_URL: str | None = None
+
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:5174"]
 
     @model_validator(mode="after")
@@ -75,6 +89,12 @@ class Settings(BaseSettings):
             raise ValueError("OTP_STATIC_CODE must be set to a 6-digit string in .env")
         if self.APP_ENV.lower() == "production" and self.PAYMENT_PROVIDER == "mock":
             raise ValueError("PAYMENT_PROVIDER='mock' is forbidden when APP_ENV='production'")
+        has_admin_email = bool(self.SUPER_ADMIN_EMAIL and self.SUPER_ADMIN_EMAIL.strip())
+        has_admin_password = bool(self.SUPER_ADMIN_PASSWORD)
+        if has_admin_email != has_admin_password:
+            raise ValueError("Both SUPER_ADMIN_EMAIL and SUPER_ADMIN_PASSWORD must be set together in .env")
+        if self.STORAGE_PROVIDER == "s3" and not (self.S3_BUCKET and self.S3_BUCKET.strip()):
+            raise ValueError("S3_BUCKET is required when STORAGE_PROVIDER='s3'")
         return self
 
     @property

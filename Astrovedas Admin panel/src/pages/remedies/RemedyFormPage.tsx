@@ -18,7 +18,7 @@ import NotFoundPage from '../NotFoundPage';
 
 const PLANETS = ['Sun (Surya)', 'Moon (Chandra)', 'Mars (Mangal)', 'Mercury (Budh)', 'Jupiter (Guru)', 'Venus (Shukra)', 'Saturn (Shani)', 'Rahu and Ketu', 'All nine planets'];
 
-type Field = 'name' | 'description' | 'howToUse' | 'price' | 'commission';
+type Field = 'name' | 'description' | 'howToUse' | 'price' | 'premiumPrice' | 'commission';
 
 /** Figma: A41 Add / edit remedy (drawn in edit mode). Remedies are poojas only; add mode reuses the layout. */
 export default function RemedyFormPage() {
@@ -35,6 +35,7 @@ export default function RemedyFormPage() {
     existing?.howToUse ?? 'Our team calls you within 24 hours to fix the date, time and mode. The pandit takes your name and gotra for the sankalp.',
   );
   const [price, setPrice] = useState(existing ? String(existing.price) : '');
+  const [premiumPrice, setPremiumPrice] = useState(existing?.premiumPrice != null ? String(existing.premiumPrice) : '');
   const [commission, setCommission] = useState(existing ? String(existing.commission) : '');
   const [visible, setVisible] = useState(existing?.visible ?? true);
   const [images, setImages] = useState<Array<PickedFile | null>>([null, null, null, null]);
@@ -44,6 +45,11 @@ export default function RemedyFormPage() {
   if (id && !existing) return <NotFoundPage />;
 
   const priceNum = Number(price.replace(/,/g, '')) || 0;
+  const premiumPriceNum = premiumPrice.trim() ? Number(premiumPrice) : null;
+  const discountPct =
+    priceNum > 0 && premiumPriceNum !== null && premiumPriceNum <= priceNum
+      ? Math.round(((priceNum - premiumPriceNum) / priceNum) * 100)
+      : null;
   const commissionNum = Number(commission) || 0;
   const clear = (f: Field) => errors[f] && setErrors((e) => ({ ...e, [f]: undefined }));
 
@@ -54,6 +60,9 @@ export default function RemedyFormPage() {
     if (description.trim().length < 10) e.description = 'Write a short description (10+ characters).';
     if (howToUse.trim().length < 10) e.howToUse = 'Tell the user what happens after booking (10+ characters).';
     if (!(priceNum >= 101)) e.price = 'Enter the pooja price (₹101 or more).';
+    if (premiumPriceNum !== null && !(premiumPriceNum >= 1 && premiumPriceNum <= priceNum)) {
+      e.premiumPrice = '₹1 to pooja price.';
+    }
     if (!(commissionNum >= 0 && commissionNum <= priceNum * 0.5)) e.commission = 'Commission must be at most half the price.';
     setErrors(e);
     if (Object.keys(e).length) {
@@ -68,6 +77,7 @@ export default function RemedyFormPage() {
       mode: existing?.mode ?? 'Both',
       duration: existing?.duration ?? '1.5 hours',
       price: priceNum,
+      premiumPrice: premiumPriceNum,
       commission: commissionNum,
       ordered: existing?.ordered ?? 0,
       visible: nextVisible,
@@ -133,7 +143,16 @@ export default function RemedyFormPage() {
                 error={errors.commission}
                 hint="Credited after the pooja is completed."
               />
-              <TextField label="Premium price" value={String(priceNum)} readOnly suffix="₹" hint="No Premium discount on remedy poojas." />
+              <TextField
+                label="Premium price"
+                value={premiumPrice}
+                onChange={(v) => { setPremiumPrice(v.replace(/\D/g, '')); clear('premiumPrice'); }}
+                inputMode="numeric"
+                suffix="₹"
+                placeholder="Optional"
+                error={errors.premiumPrice}
+                hint={discountPct !== null ? `${discountPct}% off original price.` : 'Leave blank for no Premium discount.'}
+              />
             </div>
           </Card>
         </div>

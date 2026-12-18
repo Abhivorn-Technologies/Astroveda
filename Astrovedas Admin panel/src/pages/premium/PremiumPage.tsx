@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
 import { DetailList, SearchInput, Tabs } from '../../components/common/Controls';
@@ -10,7 +10,7 @@ import { DataTable, TwoLine, Who } from '../../components/tables/DataTable';
 import { useToast } from '../../hooks/useToast';
 import { navigate } from '../../routes/router';
 import { premiumApi } from '../../services/api';
-import { db, topReferrers } from '../../services/db';
+import { db } from '../../services/db';
 import { downloadCSV } from '../../utils/csv';
 import { formatINR, includesText } from '../../utils/format';
 import { useStore } from '../../utils/store';
@@ -23,6 +23,7 @@ export default function PremiumPage() {
   const subs = useStore(db.premium);
   const plans = useStore(db.premiumPlans);
   const astrologers = useStore(db.astrologers);
+  const videos = useStore(db.videos);
   const [query, setQuery] = useState('');
   const [source, setSource] = useState<Source>('all');
 
@@ -35,6 +36,42 @@ export default function PremiumPage() {
   const [commission, setCommission] = useState(String(plans.commission));
   const [commissionError, setCommissionError] = useState<string>();
   const [savingCommission, setSavingCommission] = useState(false);
+
+  useEffect(() => {
+    setYearly(String(plans.yearly));
+    setMonthly(String(plans.monthly));
+    setDiscount(String(plans.discount));
+    setCommission(String(plans.commission));
+  }, [plans.yearly, plans.monthly, plans.discount, plans.commission]);
+
+  const activeCount = subs.filter((s) => s.status === 'Active').length;
+  const referredSubs = subs.filter((s) => !!s.referralId);
+  const referralPct = subs.length > 0 ? Math.round((referredSubs.length / subs.length) * 100) : 0;
+  const totalCommission = subs.reduce((sum, s) => sum + (s.commission ?? 0), 0);
+  const directCount = subs.length - referredSubs.length;
+  const premiumVideosCount = videos.filter((v) => v.app === 'User' && v.access === 'Premium').length;
+
+  const referrerRows = Object.values(
+    referredSubs.reduce<Record<string, { name: string; referralId: string; referred: number; subscribed: number; commission: number }>>((acc, s) => {
+      const code = s.referralId!;
+      if (!acc[code]) {
+        const astro = astrologers.find((a) => a.referralId === code);
+        acc[code] = {
+          name: s.referrer || astro?.name || 'Astrologer',
+          referralId: code,
+          referred: 0,
+          subscribed: 0,
+          commission: 0,
+        };
+      }
+      acc[code].referred += 1;
+      if (s.status === 'Active') acc[code].subscribed += 1;
+      acc[code].commission += s.commission ?? 0;
+      return acc;
+    }, {}),
+  )
+    .filter((r) => includesText([r.name, r.referralId], query))
+    .sort((a, b) => b.commission - a.commission || b.referred - a.referred);
 
   const rows = subs.filter(
     (s) =>
@@ -95,10 +132,10 @@ export default function PremiumPage() {
       />
 
       <KpiRow cols={4}>
-        <KpiCard label="Premium members" value="2,140" hint={`Yearly plan · ₹${plans.yearly}`} />
-        <KpiCard label="New this month" value="186" hint="58 this week" />
-        <KpiCard label="Through referral" value="31%" valueTone="primary" hint="58 of 186 used an astrologer ID" />
-        <KpiCard label="Referral commission" value="₹23,250" hint={`${plans.commission}% of each plan · paid in settlement`} />
+        <KpiCard label="Premium members" value={activeCount} hint={`Yearly plan · ₹${plans.yearly}`} />
+        <KpiCard label="Total subscriptions" value={subs.length} hint={`${referredSubs.length} referred · ${directCount} direct`} />
+        <KpiCard label="Through referral" value={`${referralPct}%`} valueTone="primary" hint={`${referredSubs.length} of ${subs.length} used an astrologer ID`} />
+        <KpiCard label="Referral commission" value={formatINR(totalCommission)} hint={`${plans.commission}% of each plan · paid in settlement`} />
       </KpiRow>
 
       <div className="split" style={{ ['--aside' as string]: '360px' }}>
@@ -136,9 +173,9 @@ export default function PremiumPage() {
             />
           </Card>
 
-          <Card title="Top referrers this month">
+          <Card title="Top referrers">
             <DataTable
-              rows={topReferrers}
+              rows={referrerRows}
               rowKey={(r) => r.referralId}
               minWidth={560}
               onRowClick={(r) => {
@@ -173,8 +210,8 @@ export default function PremiumPage() {
             <DetailList
               variant="plain"
               items={[
-                { label: 'Premium videos', value: '124 unlocked for members' },
-                { label: 'Plan', value: 'Yearly only' },
+                { label: 'Premium videos', value: `${premiumVideosCount} unlocked for members` },
+                { label: 'Plans', value: 'Monthly & Yearly' },
               ]}
             />
             <div>
@@ -184,7 +221,7 @@ export default function PremiumPage() {
             </div>
           </Card>
 
-          <Card title="Referral commission" subtitle="25% of the plan price, same for all astrologers" stackedTitle>
+          <Card title="Referral commission" subtitle={`${plans.commission}% of the plan price, same for all astrologers`} stackedTitle>
             <div className="form-grid">
               <TextField
                 label="Commission"

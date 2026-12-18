@@ -13,7 +13,7 @@ import { storeApi } from '../../services/api';
 import { db } from '../../services/db';
 import type { ProductStatus } from '../../types';
 import { formatINR, includesText } from '../../utils/format';
-import { defaultVariant, discountPct, PRODUCT_CATEGORIES, productStatus, totalStock } from '../../utils/products';
+import { defaultVariant, discountPct, productStatus, totalStock } from '../../utils/products';
 import { useStore } from '../../utils/store';
 
 const STATUS_TONE: Record<ProductStatus, 'success' | 'danger' | 'warning' | 'muted'> = {
@@ -27,17 +27,22 @@ const STATUS_TONE: Record<ProductStatus, 'success' | 'danger' | 'warning' | 'mut
 export default function StoreProductsPage() {
   const toast = useToast();
   const products = useStore(db.products);
+  const orders = useStore(db.storeOrders);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [stock, setStock] = useState('all');
   const [status, setStatus] = useState('all');
 
+  const categories = Array.from(
+    new Set(products.map((p) => p.category).filter((c) => Boolean(c && c !== 'General'))),
+  );
+  const activeCategory = category === 'all' || categories.includes(category) ? category : 'all';
   const count = (c: string) => products.filter((p) => c === 'all' || p.category === c).length;
   const rows = products.filter((p) => {
     const st = productStatus(p);
     const s = totalStock(p);
     return (
-      (category === 'all' || p.category === category) &&
+      (activeCategory === 'all' || p.category === activeCategory) &&
       (stock === 'all' || (stock === 'in' ? s >= 10 : stock === 'low' ? s > 0 && s < 10 : s === 0)) &&
       (status === 'all' || st === status) &&
       includesText([p.name, p.id, p.sub], query)
@@ -45,10 +50,17 @@ export default function StoreProductsPage() {
   });
   const hidden = products.filter((p) => !p.visible).length;
   const out = products.filter((p) => totalStock(p) === 0).length;
+  const activeOrders = orders.filter((o) => o.status !== 'Cancelled');
+  const soldUnits = activeOrders.reduce(
+    (sum, o) => sum + o.items.reduce((itemSum, it) => itemSum + it.qty, 0),
+    0,
+  );
+  const soldRevenue = activeOrders.reduce((sum, o) => sum + o.amount, 0);
 
   return (
     <div className="stack">
       <PageHeader
+        back={{ label: 'Store orders', to: '/store/orders' }}
         title="Store products"
         subtitle="Products users can buy in the Store. Remedies suggested by astrologers are managed under Remedies."
         actions={
@@ -65,16 +77,16 @@ export default function StoreProductsPage() {
         <KpiCard label="Products" value={products.length} hint={`${products.length - hidden} live · ${hidden} hidden`} />
         <KpiCard label="Out of stock" value={out} valueTone="danger" hint="Restock soon" onClick={() => setStock('out')} />
         <KpiCard label="Bestsellers" value={products.filter((p) => p.bestseller).length} hint="Shown first in Store" />
-        <KpiCard label="Sold (Nov)" value="1,240" valueTone="primary" hint="₹4,86,200" />
+        <KpiCard label="Sold" value={soldUnits.toLocaleString('en-IN')} valueTone="primary" hint={formatINR(soldRevenue)} />
       </KpiRow>
 
       <div className="row-wrap">
         <SearchInput value={query} onChange={setQuery} placeholder="Search products by name or SKU" width={280} />
         <Tabs
           ariaLabel="Product category"
-          value={category}
+          value={activeCategory}
           onChange={setCategory}
-          items={[{ key: 'all', label: `All · ${count('all')}` }, ...PRODUCT_CATEGORIES.map((c) => ({ key: c, label: `${c} · ${count(c)}` }))]}
+          items={[{ key: 'all', label: `All · ${count('all')}` }, ...categories.map((c) => ({ key: c, label: `${c} · ${count(c)}` }))]}
         />
         <span className="spacer" />
         <Dropdown
@@ -113,7 +125,15 @@ export default function StoreProductsPage() {
               width: 260,
               render: (p) => (
                 <div className="row" style={{ gap: 10, opacity: p.visible ? 1 : 0.55 }}>
-                  <Avatar name={p.category === 'Yantras' ? 'Y' : p.category === 'Pooja items' ? 'P' : p.category} size={36} square />
+                  {p.images?.[0] ? (
+                    <img
+                      src={p.images[0]}
+                      alt={p.name}
+                      style={{ width: 36, height: 36, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
+                    />
+                  ) : (
+                    <Avatar name={p.name} size={36} square />
+                  )}
                   <TwoLine main={p.name} sub={p.sub} />
                 </div>
               ),

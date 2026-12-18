@@ -20,6 +20,7 @@ class ConsultationCategory(Base, UUIDMixin, TimestampMixin):
     topics: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    premium_price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     disclaimer: Mapped[str | None] = mapped_column(Text, nullable=True)
     display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)

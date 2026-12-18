@@ -70,10 +70,15 @@ export default function RemedyOrdersPage() {
       <RemediesTabs current="/remedies/orders" count={remedies.length} />
 
       <KpiRow cols={4}>
-        <KpiCard label="Remedy poojas booked" value="76" hint="Last 30 days" />
-        <KpiCard label="Completed" value="58" hint="Pooja done by our pandits" />
-        <KpiCard label="Waiting to schedule" value={orders.filter((o) => o.commissionStatus === 'Pending').length + 9} hint="Open in Pooja orders" onClick={() => navigate('/pooja-orders')} />
-        <KpiCard label="Commission credited" value="₹9,400" valueTone="success" hint="After the pooja is completed" />
+        <KpiCard label="Remedy poojas booked" value={orders.length} hint="Last 30 days" />
+        <KpiCard label="Completed" value={count('Credited')} hint="Pooja done by our pandits" />
+        <KpiCard label="Waiting to schedule" value={count('Pending')} hint="Open in Pooja orders" onClick={() => navigate('/pooja-orders')} />
+        <KpiCard
+          label="Commission credited"
+          value={formatINR(orders.filter((o) => o.commissionStatus === 'Credited').reduce((sum, o) => sum + o.commission, 0))}
+          valueTone="success"
+          hint="After the pooja is completed"
+        />
       </KpiRow>
 
       <div className="row-wrap">

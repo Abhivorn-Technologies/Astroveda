@@ -14,6 +14,19 @@ import { VideoThumb } from './VideoThumb';
 
 type Filter = 'all' | 'Live' | 'Draft';
 
+function parseLengthSeconds(length: string): number {
+  const parts = length.split(':').map(Number);
+  if (parts.length !== 2 || parts.some((n) => Number.isNaN(n))) return 0;
+  return parts[0] * 60 + parts[1];
+}
+
+function formatTotalDuration(totalSeconds: number): string {
+  if (totalSeconds <= 0) return '0 m';
+  const hours = Math.floor(totalSeconds / 3600);
+  const mins = Math.round((totalSeconds % 3600) / 60);
+  return hours > 0 ? `${hours} h ${mins} m` : `${mins} m`;
+}
+
 /** Figma: A33 Content – Partner app videos */
 export default function PartnerVideosPage() {
   const videos = useStore(db.videos).filter((v) => v.app === 'Partner');
@@ -21,6 +34,10 @@ export default function PartnerVideosPage() {
   const [topic, setTopic] = useState('all');
 
   const count = (f: Filter) => videos.filter((v) => f === 'all' || v.status === f).length;
+  const liveCount = count('Live');
+  const draftCount = count('Draft');
+  const totalViews = videos.reduce((sum, v) => sum + (v.views ?? 0), 0);
+  const totalSeconds = videos.reduce((sum, v) => sum + parseLengthSeconds(v.length), 0);
   const topics = Array.from(new Set(videos.map((v) => v.topic)));
   const rows = videos.filter((v) => (filter === 'all' || v.status === filter) && (topic === 'all' || v.topic === topic)).sort((a, b) => a.order - b.order);
 
@@ -38,10 +55,10 @@ export default function PartnerVideosPage() {
       <ContentTabs current="/content/partner-videos" />
 
       <KpiRow cols={4}>
-        <KpiCard label="Partner videos" value={18 + videos.length} hint={`${17 + count('Live')} live · ${1 + count('Draft')} drafts`} />
-        <KpiCard label="Views (Nov)" value="3,480" hint="By 121 astrologers" />
-        <KpiCard label="Watched by all" value="68%" valueTone="primary" hint="Of astrologers saw the latest video" />
-        <KpiCard label="New this month" value="3" hint="Latest 2 Dec" />
+        <KpiCard label="Partner videos" value={videos.length} hint={`${liveCount} live · ${draftCount} draft${draftCount === 1 ? '' : 's'}`} />
+        <KpiCard label="Views" value={totalViews.toLocaleString('en-IN')} hint={totalViews > 0 ? 'Across partner videos' : 'No views recorded yet'} />
+        <KpiCard label="Topics" value={topics.length} valueTone="primary" hint={topics.length ? topics.slice(0, 3).join(' · ') : 'No topics yet'} />
+        <KpiCard label="Total length" value={formatTotalDuration(totalSeconds)} hint={`${liveCount} live`} />
       </KpiRow>
 
       <div className="row-wrap">

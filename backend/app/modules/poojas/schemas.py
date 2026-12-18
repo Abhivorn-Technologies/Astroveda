@@ -13,6 +13,7 @@ class PoojaListOut(BaseModel):
     category: str
     online_price: float
     offline_price: float
+    premium_price: float | None = None
     duration_minutes: int
     rating_avg: float
     booking_count: int

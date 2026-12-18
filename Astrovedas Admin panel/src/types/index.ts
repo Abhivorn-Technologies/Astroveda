@@ -216,7 +216,7 @@ export interface Category {
   modes: SessionMode[];
   duration: number;
   price: number;
-  premiumPrice: number;
+  premiumPrice: number | null;
   astrologers: number;
   booked: number;
   visible: boolean;
@@ -233,6 +233,7 @@ export interface Remedy {
   /** e.g. "1.5 hours" */
   duration: string;
   price: number;
+  premiumPrice?: number | null;
   commission: number;
   ordered: number;
   visible: boolean;
@@ -351,6 +352,7 @@ export interface StoreOrder {
   address: string;
   payment: string;
   placed: string;
+  createdAt?: string;
   courier?: string;
   tracking?: string;
 }
@@ -376,6 +378,7 @@ export interface Product {
   description: string;
   delivery: string;
   sankalp: boolean;
+  images?: string[];
 }
 
 export interface Video {
@@ -425,6 +428,9 @@ export interface Notice {
   total: number;
   dueDate?: string;
   acknowledge: boolean;
+  target?: string;
+  targetAstrologerId?: string;
+  recipients?: NoticeAck[];
 }
 
 export interface NoticeAck {
@@ -455,7 +461,16 @@ export interface AstrologerOffer {
   live: boolean;
 }
 
+export interface OffersSummary {
+  astrologersUsingOffers: number;
+  totalAstrologers: number;
+  monthlyCouponDiscount: number;
+  monthlyDiscountOrders: number;
+  monthLabel: string;
+}
+
 export interface Coupon {
+  id?: string;
   code: string;
   usedOn: 'Store' | 'Pooja' | 'Both';
   off: string;

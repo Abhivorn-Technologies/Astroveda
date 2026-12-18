@@ -19,8 +19,17 @@ import { RemediesTabs } from './RemediesTabs';
 export default function RemediesPage() {
   const toast = useToast();
   const remedies = useStore(db.remedies);
+  const suggestions = useStore(db.remedySuggestions);
+  const remedyOrders = useStore(db.remedyOrders);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
+
+  const astrologerCount = new Set(suggestions.map((s) => s.astrologerId)).size;
+  const orderedCount = suggestions.filter((s) => s.status === 'Ordered' || s.status === 'Accepted').length;
+  const orderPct = suggestions.length ? Math.round((orderedCount / suggestions.length) * 100) : 0;
+  const creditedCommission = remedyOrders
+    .filter((o) => o.commissionStatus === 'Credited')
+    .reduce((sum, o) => sum + o.commission, 0);
 
   const rows = remedies.filter(
     (r) =>
@@ -55,9 +64,9 @@ export default function RemediesPage() {
 
       <KpiRow cols={4}>
         <KpiCard label="Remedy poojas" value={remedies.length} hint={`${remedies.filter((r) => r.visible).length} visible to astrologers`} />
-        <KpiCard label="Suggested (Nov)" value="612" hint="By 74 astrologers" onClick={() => navigate('/remedies/suggested')} />
-        <KpiCard label="Ordered" value="188" valueTone="success" hint="31% of suggestions" onClick={() => navigate('/remedies/orders')} />
-        <KpiCard label="Commission (Nov)" value="₹9,400" valueTone="primary" hint="Added to settlements" />
+        <KpiCard label="Suggested" value={suggestions.length} hint={`By ${astrologerCount} astrologers`} onClick={() => navigate('/remedies/suggested')} />
+        <KpiCard label="Ordered" value={orderedCount} valueTone="success" hint={`${orderPct}% of suggestions`} onClick={() => navigate('/remedies/orders')} />
+        <KpiCard label="Commission" value={formatINR(creditedCommission)} valueTone="primary" hint="Added to settlements" />
       </KpiRow>
 
       <div className="row-wrap">

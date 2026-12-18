@@ -13,11 +13,12 @@ function isActive(pathname: string, match: string[]): boolean {
 
 interface SidebarProps {
   open: boolean;
+  collapsed?: boolean;
   onClose: () => void;
   onLogout: () => void;
 }
 
-export function Sidebar({ open, onClose, onLogout }: SidebarProps) {
+export function Sidebar({ open, collapsed = false, onClose, onLogout }: SidebarProps) {
   const { pathname } = useLocation();
   const counts = useNavCounts();
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -27,18 +28,31 @@ export function Sidebar({ open, onClose, onLogout }: SidebarProps) {
   return (
     <>
       {open && <div className={styles.backdrop} onClick={onClose} aria-hidden />}
-      <aside className={cx(styles.sidebar, open && styles.open)} aria-label="Main navigation">
-        <Link to="/" className={styles.brand} onClick={onClose}>
-          <span className={styles.logo}>
-            <img src={logo} alt="" />
-          </span>
-          <span className={styles.brandText}>
-            <span className={styles.brandName}>ASTROVEDAS</span>
-            <span className={styles.brandSub}>Admin portal</span>
-          </span>
-        </Link>
+      <aside className={cx(styles.sidebar, open && styles.open, collapsed && styles.collapsed)} aria-label="Main navigation">
+        <div className={styles.brandRow}>
+          <Link to="/" className={styles.brand} onClick={onClose}>
+            <span className={styles.logo}>
+              <img src={logo} alt="" />
+            </span>
+            <span className={styles.brandText}>
+              <span className={styles.brandName}>ASTROVEDAS</span>
+              <span className={styles.brandSub}>Admin portal</span>
+            </span>
+          </Link>
+          <button
+            type="button"
+            className={styles.mobileCloseBtn}
+            aria-label="Close menu"
+            onClick={onClose}
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
 
-        <nav style={{ display: 'contents' }}>
+        <nav className={styles.nav}>
           {NAV_GROUPS.map((group) => (
             <div key={group.label} style={{ display: 'contents' }}>
               <div className={styles.group}>{group.label}</div>
@@ -61,8 +75,6 @@ export function Sidebar({ open, onClose, onLogout }: SidebarProps) {
             </div>
           ))}
         </nav>
-
-        <div className={styles.fill} />
 
         <button type="button" className={styles.logoutButton} onClick={() => setConfirmLogout(true)}>
           <svg className={styles.logoutIcon} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

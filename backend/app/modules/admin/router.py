@@ -1,13 +1,14 @@
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.exceptions import AppException
 from app.core.pagination import PaginatedResponse, PaginationParams
 from app.core.security import get_current_admin, require_admin_role
+from app.core.storage import upload_image
 from app.db.session import get_db
 from app.modules.admin import service
 from app.modules.admin.models import AdminUser
@@ -329,6 +330,17 @@ async def list_products_admin(
         pagination=PaginationParams(page=page, page_size=page_size),
         search=search,
     )
+
+
+@router.post("/uploads", status_code=201)
+async def upload_admin_image(
+    request: Request,
+    file: UploadFile = File(...),
+    folder: str = Query(default="products"),
+    _: dict[str, Any] = Depends(require_admin_role("super_admin", "ops_dispatch")),
+) -> dict[str, str]:
+    url = await upload_image(file, folder=folder, base_url=str(request.base_url))
+    return {"url": url}
 
 
 @router.post("/products", response_model=AdminProductOut, status_code=201)

@@ -19,7 +19,10 @@ from app.modules.consultations.schemas import (
     FreeChatEligibilityOut,
     PerMinuteStartRequest,
 )
-from app.modules.videos.service import get_active_subscription_discount_percent
+from app.modules.videos.service import (
+    get_active_subscription_discount_percent,
+    has_active_subscription,
+)
 from app.modules.wallet.service import credit_wallet, debit_wallet, get_or_create_wallet
 
 FREE_CHAT_DURATION_SECONDS = 120
@@ -636,11 +639,15 @@ async def start_category_consultation(
         )
 
     charge_amount = category.price
-    disc_pct = await get_active_subscription_discount_percent(db, user_id)
-    if disc_pct > 0:
-        charge_amount = (
-            category.price * (Decimal(100) - disc_pct) / Decimal(100)
-        ).quantize(Decimal("0.01"))
+    if category.premium_price is not None:
+        if await has_active_subscription(db, user_id):
+            charge_amount = category.premium_price
+    else:
+        disc_pct = await get_active_subscription_discount_percent(db, user_id)
+        if disc_pct > 0:
+            charge_amount = (
+                category.price * (Decimal(100) - disc_pct) / Decimal(100)
+            ).quantize(Decimal("0.01"))
 
     await debit_wallet(
         db,

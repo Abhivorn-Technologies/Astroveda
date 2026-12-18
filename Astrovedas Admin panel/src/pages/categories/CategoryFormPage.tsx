@@ -15,7 +15,7 @@ import { useStore } from '../../utils/store';
 import type { Errors } from '../../utils/validation';
 import NotFoundPage from '../NotFoundPage';
 
-type Field = 'name' | 'shortLine' | 'headline' | 'explore' | 'price' | 'duration' | 'modes';
+type Field = 'name' | 'shortLine' | 'headline' | 'explore' | 'price' | 'premiumPrice' | 'duration' | 'modes';
 
 /**
  * Figma: A30 Add / edit category (drawn in edit mode for Career).
@@ -25,7 +25,6 @@ export default function CategoryFormPage() {
   const { id } = useParams<{ id?: string }>();
   const toast = useToast();
   const categories = useStore(db.categories);
-  const plans = useStore(db.premiumPlans);
   const existing = id ? categories.find((c) => c.id === id) : undefined;
 
   const [name, setName] = useState(existing?.name ?? '');
@@ -34,6 +33,7 @@ export default function CategoryFormPage() {
   const [explore, setExplore] = useState<[string, string, string]>(existing?.explore ?? ['', '', '']);
   const [disclaimer, setDisclaimer] = useState(existing?.disclaimer ?? '');
   const [price, setPrice] = useState(String(existing?.price ?? 200));
+  const [premiumPrice, setPremiumPrice] = useState(existing?.premiumPrice != null ? String(existing.premiumPrice) : '');
   const [duration, setDuration] = useState(String(existing?.duration ?? 6));
   const [modes, setModes] = useState<SessionMode[]>(existing?.modes ?? ['Chat']);
   const [visible, setVisible] = useState(existing?.visible ?? true);
@@ -45,7 +45,11 @@ export default function CategoryFormPage() {
   if (id && !existing) return <NotFoundPage />;
 
   const priceNum = Number(price) || 0;
-  const premiumPrice = Math.round(priceNum * (1 - plans.discount / 100));
+  const premiumPriceNum = premiumPrice.trim() ? Number(premiumPrice) : null;
+  const discountPct =
+    priceNum > 0 && premiumPriceNum !== null && premiumPriceNum <= priceNum
+      ? Math.round(((priceNum - premiumPriceNum) / priceNum) * 100)
+      : null;
   const order = existing ? categories.findIndex((c) => c.id === existing.id) + 1 : categories.length + 1;
   const total = existing ? categories.length : categories.length + 1;
   const clear = (f: Field) => errors[f] && setErrors((e) => ({ ...e, [f]: undefined }));
@@ -59,6 +63,10 @@ export default function CategoryFormPage() {
     if (!headline.trim()) e.headline = 'Enter a headline.';
     if (explore.some((x) => !x.trim())) e.explore = 'Write all 3 lines.';
     if (!(priceNum >= 50 && priceNum <= 5000)) e.price = '₹50 to ₹5,000.';
+    const premiumPriceNum = premiumPrice.trim() ? Number(premiumPrice) : null;
+    if (premiumPriceNum !== null && !(premiumPriceNum >= 1 && premiumPriceNum <= priceNum)) {
+      e.premiumPrice = '₹1 to category price.';
+    }
     const d = Number(duration);
     if (!(d >= 3 && d <= 60)) e.duration = '3 to 60 minutes.';
     if (modes.length === 0) e.modes = 'Allow at least one mode.';
@@ -78,7 +86,7 @@ export default function CategoryFormPage() {
       modes,
       duration: d,
       price: priceNum,
-      premiumPrice,
+      premiumPrice: premiumPriceNum,
       astrologers: existing?.astrologers ?? 0,
       booked: existing?.booked ?? 0,
       visible,
@@ -147,7 +155,16 @@ export default function CategoryFormPage() {
             <div className="form-grid" style={{ ['--cols' as string]: 3 }}>
               <TextField label="Price" value={price} onChange={(v) => { setPrice(v.replace(/\D/g, '')); clear('price'); }} inputMode="numeric" suffix="₹" error={errors.price} />
               <TextField label="Time" value={duration} onChange={(v) => { setDuration(v.replace(/\D/g, '')); clear('duration'); }} inputMode="numeric" suffix="min" error={errors.duration} />
-              <TextField label="Premium price" value={String(premiumPrice)} readOnly suffix="₹" hint={`${plans.discount}% off, set in Premium.`} />
+              <TextField
+                label="Premium price"
+                value={premiumPrice}
+                onChange={(v) => { setPremiumPrice(v.replace(/\D/g, '')); clear('premiumPrice'); }}
+                inputMode="numeric"
+                suffix="₹"
+                placeholder="Optional"
+                error={errors.premiumPrice}
+                hint={discountPct !== null ? `${discountPct}% off original price.` : 'Leave blank for global Premium discount.'}
+              />
             </div>
             <FieldGroup label="Modes allowed" hint={errors.modes ? <span className="c-danger">{errors.modes}</span> : undefined}>
               <ChipGroup<SessionMode>

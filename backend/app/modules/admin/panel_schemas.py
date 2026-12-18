@@ -138,6 +138,7 @@ class AdminPoojaUpdateRequest(BaseModel):
     preparation_checklist: list[str] | None = None
     online_price: float | None = Field(default=None, gt=0)
     offline_price: float | None = Field(default=None, gt=0)
+    premium_price: float | None = Field(default=None, gt=0)
     duration_minutes: int | None = Field(default=None, ge=15)
     is_active: bool | None = None
 
@@ -150,8 +151,14 @@ class AdminPoojaRefundRequest(BaseModel):
 
 class AdminCouponUpdateRequest(BaseModel):
     is_active: bool | None = None
+    discount_type: Literal["percent", "flat"] | None = None
     discount_value: float | None = Field(default=None, gt=0)
     min_order_amount: float | None = Field(default=None, ge=0)
+    expires_at: datetime | None = None
+    clear_expiry: bool = False
+    used_on: Literal["Store", "Pooja", "Both"] | None = None
+    usage_limit: int | None = Field(default=None, ge=1)
+    clear_usage_limit: bool = False
 
 
 class AdminVideoUpdateRequest(BaseModel):
@@ -198,10 +205,30 @@ class AdminPanditUpdateRequest(BaseModel):
     city: str | None = None
 
 
+class AdminOfferCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    sub: str = Field(default="", max_length=240)
+    who: str = Field(..., min_length=1, max_length=160)
+    value: str = Field(..., min_length=1, max_length=80)
+    dates: str = Field(default="Always", min_length=1, max_length=120)
+    live: bool = True
+
+
 class AdminOfferUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    sub: str | None = Field(default=None, max_length=240)
+    who: str | None = Field(default=None, min_length=1, max_length=160)
     live: bool | None = None
-    value: str | None = None
-    dates: str | None = None
+    value: str | None = Field(default=None, min_length=1, max_length=80)
+    dates: str | None = Field(default=None, min_length=1, max_length=120)
+
+
+class AdminOffersSummaryOut(BaseModel):
+    astrologers_using_offers: int
+    total_astrologers: int
+    monthly_coupon_discount: float
+    monthly_discount_orders: int
+    month_label: str
 
 
 class AdminHoroscopeEntry(BaseModel):
@@ -222,6 +249,12 @@ class AdminNoticeCreateRequest(BaseModel):
     total: int = 0
     dueDate: str | None = None
     acknowledge: bool = True
+    target: str | None = None
+    targetAstrologerId: str | None = None
+
+
+class AdminNoticeRemindRequest(BaseModel):
+    astrologer_id: str | None = None
 
 
 class AdminPushCreateRequest(BaseModel):
