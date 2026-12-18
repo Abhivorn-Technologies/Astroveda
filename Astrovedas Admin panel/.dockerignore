@@ -1,0 +1,14 @@
+.git
+.gitignore
+.claude
+node_modules
+dist
+build
+.vite
+*.local
+*.log
+.env
+.env.*
+!.env.example
+Dockerfile
+.dockerignore

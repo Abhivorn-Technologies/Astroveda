@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
@@ -28,6 +29,22 @@ from app.modules.users.router import router as users_router
 from app.modules.videos.router import router as videos_router
 from app.modules.wallet.router import router as wallet_router
 from app.modules.webhooks.router import router as webhooks_router
+
+class _HealthCheckAccessFilter(logging.Filter):
+    """Suppress successful /health probe noise from Uvicorn access logs."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and len(record.args) >= 5:
+            path = str(record.args[2])
+            status_code = record.args[4]
+            if path == "/health" and status_code == 200:
+                return False
+        msg = record.getMessage()
+        return not ('"GET /health ' in msg and '" 200' in msg)
+
+
+logging.getLogger("uvicorn.access").addFilter(_HealthCheckAccessFilter())
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
